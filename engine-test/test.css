@@ -27,3 +27,17 @@ h1 { margin: 8px 0 0; font-size: 24px; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.buttons button { padding: 0 8px; }
+main a { color: inherit; font-size: 15px; }
+
+/* 추천 자리 표시 */
+.suggest { fill: #1f6f5c; }
+.suggest-number {
+  fill: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}

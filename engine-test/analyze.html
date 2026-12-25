@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>bija 엔진 시험 2</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="test.css">
+</head>
+<body>
+  <main>
+    <h1>엔진 시험 2: 실제 분석</h1>
+    <svg id="board" role="img" aria-label="시험 국면. 흑이 왼쪽 아래 삼삼에 들어왔고 백이 둘 차례"></svg>
+    <p id="verdict" aria-live="polite">백이 둘 차례예요. 엔진에게 어디가 좋은지 물어봅니다. 처음에는 약 13MB를 내려받아요.</p>
+    <div class="buttons">
+      <button id="gpu" type="button">그래픽 칩으로 분석</button>
+      <button id="cpu" type="button">CPU로 분석</button>
+    </div>
+    <ul id="results"></ul>
+    <button id="copy" type="button" disabled>결과 복사</button>
+    <pre id="report" hidden></pre>
+    <a href="engine/THIRD_PARTY_NOTICES.txt">사용한 엔진과 라이선스</a>
+  </main>
+  <script type="module" src="analyze.js"></script>
+</body>
+</html>
