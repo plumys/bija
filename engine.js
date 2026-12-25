@@ -186,7 +186,8 @@ export class Engine {
   }
 
   // 국면 하나를 읽는다. 돌려주는 모양은 judge.js의 설명과 같다.
-  async read(position, color, rules, visits) {
+  // owners를 켜면 어느 자리가 누구 땅이 될지도 알려 준다: 361개. 1이면 흑 땅, -1이면 백 땅
+  async read(position, color, rules, visits, { owners = false } = {}) {
     const { client, network, requested, leaves } = this;
     if (!client) throw new EngineLost();
     try {
@@ -198,11 +199,12 @@ export class Engine {
         maxTimeMs: TIME_LIMIT,
         topK: 20,
         analysisPvLen: 11,
-        ownershipMode: "none",
+        ownershipMode: owners ? "root" : "none",
         // 0보다 크면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다
         reportDuringSearchEveryMs: TIME_LIMIT,
       }));
-      return toReading(answer, color);
+      const reading = toReading(answer, color);
+      return owners ? { ...reading, owners: answer.ownership } : reading;
     } catch (error) {
       if (error?.canceled || this.leaves > leaves) throw new EngineLost();
       throw error;

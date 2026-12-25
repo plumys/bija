@@ -1,14 +1,16 @@
 // 기보 한 판의 분석을 처음부터 끝까지 진행한다. 화면은 모르고, 바뀔 때마다 onChange를 부른다.
 //
-// 두 번에 나누어 읽는다.
-//   1. 훑기   모든 국면을 순서대로 짧게 읽는다
-//   2. 확인   악수와 좋은 수로 보이는 수를 골라 앞뒤 국면을 깊이 읽는다.
-//             짧게 읽으면 엔진도 착각할 수 있어서, 악수라고 말하기 전에 다시 보는 것이다
+// 세 번에 나누어 읽는다.
+//   1. 훑기     모든 국면을 순서대로 짧게 읽는다
+//   2. 확인     악수와 좋은 수로 보이는 수를 골라 앞뒤 국면을 깊이 읽는다.
+//               짧게 읽으면 엔진도 착각할 수 있어서, 악수라고 말하기 전에 다시 보는 것이다
+//   3. 참고도   악수마다 두 참고도의 끝에서 누구 땅이 될지 읽어 둔다. 견주어 보면 왜 손해였는지 알 수 있다
 
 import { opponent } from "./rules.js";
 import { gameRules } from "./engine-input.js";
 import { DEEP, QUICK, judgeAll } from "./judge.js";
 import { EngineLost } from "./engine.js";
+import { makeStudy } from "./variation.js";
 
 // 악수 기준의 80%만 되어도 다시 확인한다. 짧게 읽어 4집 손해로 보인 수가 깊이 읽으면 5집을 넘기도 한다.
 const SUSPECT = 0.8;
@@ -18,7 +20,7 @@ const RECENT = 30;    // 속도는 최근에 읽은 이만큼만 보고 계산�
 
 export class Review {
   job = null;         // 지금 하고 있는 분석. 없으면 null
-  phase = null;       // "download" | "prepare" | "scan" | "check"
+  phase = null;       // "download" | "prepare" | "scan" | "check" | "study"
   downloaded = 0;     // 신경망을 내려받은 비율. 0~1
   wanted = null;      // 사용자가 고른 신경망
   network = null;     // 실제로 읽은 신경망. 고른 것이 이 기기에서 안 되면 다를 수 있다
@@ -34,6 +36,8 @@ export class Review {
     this.rules = gameRules(kifu);
     // readings[n]은 n수까지 둔 국면을 읽은 결과. 아직 안 읽었으면 null
     this.readings = positions.map(() => null);
+    // 악수의 번호 → 두 참고도의 끝에서 누구 땅이 될지. reasons.js의 owners
+    this.owners = new Map();
   }
 
   get running() {
@@ -66,8 +70,25 @@ export class Review {
     return [...new Set(numbers)];
   }
 
+  // 참고도를 준비해야 할 악수들
+  toStudy(limits) {
+    return this.judge(limits)
+      .filter(({ number, grade }) => (grade === "blunder" || grade === "mistake") && !this.owners.has(number))
+      .map(({ number }) => number);
+  }
+
+  // 다음에 할 일 { phase, number }. 다 했으면 null
+  nextTask(limits) {
+    const unread = this.readings.indexOf(null);
+    if (unread >= 0) return { phase: "scan", number: unread };
+    const [check] = this.toCheck(limits);
+    if (check !== undefined) return { phase: "check", number: check };
+    const [study] = this.toStudy(limits);
+    return study !== undefined ? { phase: "study", number: study } : null;
+  }
+
   isFinished(limits) {
-    return this.unread === 0 && this.toCheck(limits).length === 0;
+    return this.nextTask(limits) === null;
   }
 
   // 남은 시간(초). 아직 모르면 null
@@ -78,8 +99,10 @@ export class Review {
     if (deep === null || (unread > 0 && quick === null)) return null;
     // 훑는 중에는 남은 부분에서도 지금까지와 같은 비율로 의심스러운 수가 나온다고 어림한다
     const total = this.readings.length;
-    const checks = this.toCheck(limits).length * (total / Math.max(1, total - unread));
-    return (unread * (quick ?? 0) + checks * deep) / 1000;
+    const growth = total / Math.max(1, total - unread);
+    const checks = this.toCheck(limits).length * growth;
+    const ends = this.toStudy(limits).length * 2 * growth; // 악수 하나에 참고도 두 개
+    return ((unread + ends) * (quick ?? 0) + checks * deep) / 1000;
   }
 
   // 1초에 하는 수읽기 횟수. 아직 모르면 null
@@ -143,6 +166,7 @@ export class Review {
       return;
     }
     this.readings.fill(null);
+    this.owners.clear();
     this.times = { quick: [], deep: [] };
     this.elapsed = 0;
     this.wanted = wanted;
@@ -152,24 +176,45 @@ export class Review {
 
   async readAll(job, settings, change, isMine) {
     while (isMine()) {
-      const unread = this.readings.indexOf(null);
-      const number = unread >= 0 ? unread : this.toCheck(settings.limits)[0];
-      if (number === undefined) return;
-      const deep = unread < 0;
-      change(deep ? "check" : "scan");
+      const task = this.nextTask(settings.limits);
+      if (!task) return;
+      change(task.phase);
       if (!isMine()) return; // 화면을 바꾸는 사이에 멈추기를 눌렀다
-
-      const start = performance.now();
-      const reading = await job.engine.read(this.positions[number], this.colorAt(number), this.rules, deep ? DEEP : QUICK);
-      if (!isMine()) return;
-      const time = performance.now() - start;
-      this.elapsed += time;
-      const times = deep ? this.times.deep : this.times.quick;
-      times.push(time);
-      if (times.length > RECENT) times.shift();
-      this.readings[number] = { ...reading, deep };
-      job.lost = 0;
+      if (task.phase === "study") await this.readStudy(job, task.number, isMine);
+      else await this.readPosition(job, task.number, task.phase === "check", isMine);
+      if (isMine()) job.lost = 0;
     }
+  }
+
+  async readPosition(job, number, deep, isMine) {
+    const reading = await this.ask(job, isMine, this.positions[number], this.colorAt(number), deep ? DEEP : QUICK);
+    if (reading) this.readings[number] = { ...reading, deep };
+  }
+
+  // 악수 하나의 두 참고도를 끝까지 두어 본 국면에서 누구 땅이 될지 읽는다
+  async readStudy(job, number, isMine) {
+    const study = makeStudy(this.positions, this.readings, number);
+    const owners = {};
+    for (const name in study) {
+      const { positions, next } = study[name];
+      const reading = await this.ask(job, isMine, positions.at(-1), next, QUICK, { owners: true });
+      if (!reading) return;
+      owners[name] = reading.owners;
+    }
+    this.owners.set(number, study && owners); // 참고도를 만들 수 없으면 null로 적어 두고 다시 하지 않는다
+  }
+
+  // 엔진에 국면 하나를 읽어 달라고 하고 걸린 시간을 잰다. 그 사이에 멈추었으면 null
+  async ask(job, isMine, position, color, visits, options) {
+    const start = performance.now();
+    const reading = await job.engine.read(position, color, this.rules, visits, options);
+    if (!isMine()) return null;
+    const time = performance.now() - start;
+    this.elapsed += time;
+    const times = visits === DEEP ? this.times.deep : this.times.quick;
+    times.push(time);
+    if (times.length > RECENT) times.shift();
+    return reading;
   }
 
   // 멈추고 엔진을 끈다. 지금까지 읽은 것은 남는다.

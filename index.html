@@ -23,11 +23,32 @@
     <!-- 바둑판이 들어갈 자리. 줄과 돌은 board.js가 그린다 -->
     <div class="table">
       <svg id="board" role="img" aria-label="19줄 바둑판"></svg>
-      <!-- 방금 둔 수의 판정이나 안내 -->
-      <p id="message" aria-live="polite"></p>
+      <!-- 방금 둔 수의 판정이나 안내. 악수면 참고도를 여는 단추도 나온다 -->
+      <div class="verdict">
+        <p id="message" aria-live="polite"></p>
+        <button id="diagram-toggle" type="button" hidden></button>
+      </div>
     </div>
 
     <div class="side">
+      <!-- 참고도의 설명과 단추. 참고도를 볼 때는 이 칸에 이것만 보인다. 내용은 diagram.js가 채운다 -->
+      <section id="diagram" aria-label="참고도">
+        <div class="tabs" role="group" aria-label="어느 그림을 볼까요">
+          <button id="show-better" type="button">더 좋은 수순</button>
+          <button id="show-worse" type="button"></button>
+        </div>
+        <div class="steps">
+          <button id="replay" type="button">다시 보기</button>
+          <button id="step-back" type="button">이전</button>
+          <button id="step-on" type="button">다음</button>
+        </div>
+        <!-- 두 그림의 설명을 같은 자리에 겹쳐 두고 하나만 보인다. 그림을 바꾸어도 높이가 같아서 화면이 움직이지 않는다 -->
+        <div class="lessons">
+          <div id="lesson-better"><p></p><small>작은 네모는 두 그림에서 주인이 달라지는 집이에요.</small></div>
+          <div id="lesson-worse"><p></p><small>작은 네모는 두 그림에서 주인이 달라지는 집이에요.</small></div>
+        </div>
+      </section>
+
       <!-- 분석의 진행 상황. 할 일이 있을 때만 보인다. 내용은 panel.js가 채운다 -->
       <section id="report" aria-label="분석" hidden>
         <p id="report-title"></p>
@@ -62,7 +83,7 @@
 
       <!-- 찾은 수들 -->
       <section id="found" aria-label="찾은 수" hidden>
-        <div class="sides" role="group" aria-label="누구의 수를 볼까요">
+        <div class="tabs" role="group" aria-label="누구의 수를 볼까요">
           <button id="side-both" type="button">둘 다</button>
           <button id="side-black" type="button">흑</button>
           <button id="side-white" type="button">백</button>

@@ -1,6 +1,6 @@
 // 바둑판 그리기. 국면 하나를 받아 숫자표를 그림으로 바꾼다.
 
-import { BLACK, SIZE, WHITE } from "./rules.js";
+import { BLACK, EMPTY, SIZE, WHITE, opponent } from "./rules.js";
 import { addMark, addShape } from "./svg.js";
 
 const CELL = 20;      // 줄과 줄 사이 간격
@@ -15,7 +15,12 @@ const stoneName = (color) => (color === BLACK ? "black" : "white");
 
 // grade:   마지막 수의 등급. 판정이 없으면 null
 // preview: 손가락으로 누르고 있는 자리 { x, y, color, allowed }. 없으면 null
-export function drawBoard(svg, position, { grade = null, preview = null } = {}) {
+// diagram: 참고도일 때만. 없으면 null
+//   numbers   번호를 매길 수들 [{ x, y, color }]. 앞에서부터 1, 2, 3
+//   real      실전에서 둔 수 { x, y, pass, grade }. 그 돌이 있으면 등급을, 자리가 비어 있으면 ×를 그린다
+//   triangles 설명에서 △라고 부르는 돌들 [{ x, y, color }]. 따낸 뒤에는 있던 자리에 그린다
+//   squares   누구 땅이 될지 알려 줄 자리들 [{ x, y, color }]
+export function drawBoard(svg, position, { grade = null, preview = null, diagram = null } = {}) {
   const { board, lastMove } = position;
   const start = toPosition(0);
   const end = toPosition(SIZE - 1);
@@ -52,14 +57,47 @@ export function drawBoard(svg, position, { grade = null, preview = null } = {}) 
     }
   }
 
+  if (diagram) drawDiagram(svg, board, diagram);
   // 마지막에 둔 돌 표시. 판정이 있으면 등급 표시를, 없으면 동그라미를 그린다.
-  if (lastMove && !lastMove.pass) {
+  else if (lastMove && !lastMove.pass) {
     if (grade) addMark(svg, grade, toPosition(lastMove.x), toPosition(lastMove.y));
     else addCircle(lastMove.x, lastMove.y, 4.6, `last-on-${stoneName(lastMove.color)}`);
   }
 
   // 놓일 돌 미리 보기. 둘 수 없는 자리에는 보여 주지 않는다.
   if (preview?.allowed) addCircle(preview.x, preview.y, STONE, `${stoneName(preview.color)} preview`);
+}
+
+// 한 자리에는 하나만 그린다. 번호, 실전의 수, 세모, 네모 순으로 앞선다.
+function drawDiagram(svg, board, { numbers, real, triangles, squares }) {
+  const nameOf = ({ x, y }) => `${x},${y}`;
+  const isThere = ({ x, y, color }) => board[y][x] === color;
+  // 같은 자리에 다시 두었으면 나중 번호만, 따낸 돌의 번호는 빼고 적는다
+  const latest = new Map(numbers.map((move, i) => [nameOf(move), { ...move, number: i + 1 }]));
+  const used = new Set([...latest.keys(), nameOf(real)]);
+
+  for (const { x, y, color, number } of [...latest.values()].filter(isThere)) {
+    const size = number < 10 ? 13 : 11;
+    addShape(svg, "text", { x: toPosition(x), y: toPosition(y) + size * 0.36, "font-size": size, class: `number-on-${stoneName(color)}` }, `${number}`);
+  }
+
+  for (const stone of triangles.filter((stone) => !used.has(nameOf(stone)))) {
+    const [x, y] = [toPosition(stone.x), toPosition(stone.y)];
+    // 돌 위에서는 잘 보이게 반대 색으로, 따낸 자리에서는 따낸 돌의 색으로
+    const color = isThere(stone) ? opponent(stone.color) : stone.color;
+    addShape(svg, "path", { d: `M${x} ${y - 5.6}l4.9 8.4h-9.8z`, class: `triangle-${stoneName(color)}` });
+    used.add(nameOf(stone));
+  }
+
+  for (const { x, y, color } of squares.filter((square) => !used.has(nameOf(square)))) {
+    const size = 7;
+    addShape(svg, "rect", { x: toPosition(x) - size / 2, y: toPosition(y) - size / 2, width: size, height: size, class: `square-${stoneName(color)}` });
+  }
+
+  if (real.pass || latest.has(nameOf(real))) return;
+  const [x, y] = [toPosition(real.x), toPosition(real.y)];
+  if (board[real.y][real.x] !== EMPTY) addMark(svg, real.grade, x, y);
+  else addShape(svg, "path", { d: `M${x - 4.5} ${y - 4.5}l9 9m0 -9l-9 9`, class: "cross" });
 }
 
 // 누른 곳에서 가장 가까운 교차점을 찾는다. 바둑판 밖이면 null

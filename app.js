@@ -1,7 +1,8 @@
 import { BLACK, WHITE, newPosition, opponent, playMove } from "./rules.js";
 import { KifuError, buildPositions, pointsText, readKifu } from "./kifu.js";
 import { drawBoard, pointAt } from "./board.js";
-import { closeReview, drawPanel, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
+import { closeReview, drawPanel, lessonAt, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
+import { closeDiagram, diagramView, drawDiagramPanel, goToStep, openDiagram, setUpDiagram } from "./diagram.js";
 import { markIcon } from "./svg.js";
 
 // ───────── 1. 기억하기: 국면을 순서대로 쌓아 둔다 ─────────
@@ -12,7 +13,7 @@ let positions = [newPosition()];
 let index = 0;
 // 열어 둔 기보. null이면 직접 두어 보는 판이다.
 let kifu = null;
-// 바둑판 아래에 보여 줄 안내
+// 바둑판 아래에 먼저 보여 줄 안내. 다른 수로 옮겨 가면 지운다
 let notice = "";
 
 function current() {
@@ -38,18 +39,38 @@ const element = (id) => document.getElementById(id);
 const boardSvg = element("board");
 const fileInput = element("file");
 const slider = element("slider");
+const toggle = element("diagram-toggle");
+const screen = document.querySelector("main");
 const colorName = (color) => (color === BLACK ? "흑" : "백");
 
 // point: 손가락으로 누르고 있는 자리. 없으면 null
 function draw(point = null) {
   const verdict = kifu && verdictAt(index);
+  const view = diagramView(); // 참고도를 보고 있지 않으면 null
   const color = nextColor();
   const preview = point && { ...point, color, allowed: playMove(current(), { ...point, color }).ok };
-  drawBoard(boardSvg, current(), { grade: verdict?.grade, preview });
-  boardSvg.classList.toggle("reading", Boolean(kifu));
-  element("message").replaceChildren(...(verdict?.grade ? [markIcon(verdict.grade)] : []), verdict?.text ?? passText() ?? notice);
+  if (view) drawBoard(boardSvg, view.position, { diagram: view.diagram });
+  else drawBoard(boardSvg, current(), { grade: verdict?.grade, preview });
+  screen.classList.toggle("reading", Boolean(kifu));
+  screen.classList.toggle("studying", Boolean(view));
+  drawMessage(verdict);
+  toggle.hidden = !view && !verdict?.studied;
+  toggle.textContent = view ? "실전으로" : "참고도";
+  toggle.classList.toggle("primary", !view);
   drawText();
   drawPanel(index);
+  drawDiagramPanel();
+}
+
+// 바둑판 아래의 글. 판정은 자리가 좁으면 조각(texts) 단위로 줄을 바꾼다.
+function drawMessage(verdict) {
+  const texts = notice ? [notice] : verdict?.texts ?? [passText()];
+  const mark = !notice && verdict?.grade ? [markIcon(verdict.grade)] : [];
+  element("message").replaceChildren(...mark, ...texts.flatMap((text) => {
+    const span = document.createElement("span");
+    span.textContent = text;
+    return [span, " "];
+  }));
 }
 
 // 마지막 수가 한 수 쉰 것이면 그렇다고 알려 준다. 바둑판에는 아무것도 보이지 않기 때문이다.
@@ -144,12 +165,14 @@ element("undo").addEventListener("click", () => {
 
 function goTo(number) {
   index = Math.max(0, Math.min(positions.length - 1, number));
+  notice = "";
   draw();
 }
 
-// 바둑판이 화면 밖에 있으면 보이는 곳까지 화면을 넘긴다.
-function showBoard() {
-  const { top, bottom } = boardSvg.getBoundingClientRect();
+// 바둑판이 화면 밖에 있으면 보이는 곳까지 화면을 넘긴다. end를 주면 거기까지 함께 보이게 한다.
+function showBoard(end = boardSvg) {
+  const { top } = boardSvg.getBoundingClientRect();
+  const { bottom } = end.getBoundingClientRect();
   if (top < 0 || bottom > innerHeight) boardSvg.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -162,6 +185,7 @@ fileInput.addEventListener("change", async () => {
   try {
     const opened = readKifu(new Uint8Array(await file.arrayBuffer()));
     const built = buildPositions(opened);
+    closeDiagram();
     kifu = opened;
     positions = built.positions;
     index = 0;
@@ -192,15 +216,46 @@ element("previous").addEventListener("click", () => goTo(index - 1));
 element("next").addEventListener("click", () => goTo(index + 1));
 element("last").addEventListener("click", () => goTo(positions.length - 1));
 
-// PC에서는 방향키와 Home, End 키로도 넘긴다.
-document.addEventListener("keydown", (event) => {
-  const places = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: positions.length - 1 };
-  if (!(event.key in places) || !kifu || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.target.closest("input, select, dialog")) return; // 슬라이더와 설정 창은 방향키를 스스로 쓴다
-  event.preventDefault();
-  goTo(places[event.key]);
+// ───────── 5. 참고도 열고 닫기 ─────────
+
+let scrolled = 0; // 참고도를 열기 전에 화면을 얼마나 넘겨 두었는지
+
+function enterDiagram() {
+  scrolled = scrollY;
+  screen.style.setProperty("--scrolled", `${scrolled}px`);
+  openDiagram(lessonAt(index));
+  draw();
+  showBoard(element("diagram"));
+}
+
+function leaveDiagram() {
+  closeDiagram();
+  draw();
+  scrollTo({ top: scrolled, behavior: "instant" });
+}
+
+toggle.addEventListener("click", (event) => {
+  if (event.detail > 1) return; // 빠르게 두 번 눌러도 열리자마자 닫히지 않게 한다
+  if (diagramView()) leaveDiagram();
+  else enterDiagram();
 });
 
+// ───────── 6. 키보드로 넘기기 ─────────
+
+// PC에서는 방향키와 Home, End 키로도 넘긴다. 참고도에서는 참고도의 돌을 넘기고, Esc로 닫는다.
+document.addEventListener("keydown", (event) => {
+  if (!kifu || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target.closest("input, select, dialog")) return; // 슬라이더와 설정 창은 방향키를 스스로 쓴다
+  const view = diagramView();
+  if (view && event.key === "Escape") return void leaveDiagram();
+  const [now, end, go] = view ? [view.step, view.last, goToStep] : [index, positions.length - 1, goTo];
+  const places = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: end };
+  if (!(event.key in places)) return;
+  event.preventDefault();
+  go(places[event.key]);
+});
+
+setUpDiagram({ redraw: () => draw() });
 setUpPanel({ goTo, redraw: () => draw(), showBoard });
 drawHeader();
 draw();

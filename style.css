@@ -52,6 +52,7 @@ body {
 
 main {
   --gap: 10px;
+  --verdict: 46px; /* 바둑판 아래 판정이 들어갈 자리의 높이 */
   --board: min(100%, 640px, max(260px, calc(100svh - 250px)));
   min-height: 100dvh;
   /* 노치와 아래쪽 홈 막대를 피해서 배치 */
@@ -75,11 +76,22 @@ header, .table, .side { width: min(100%, 640px); }
 .table { justify-items: center; }
 .side { padding: 0 10px; }
 
+/* 기보를 볼 때는 위쪽에 붙여서, 아래쪽 내용이 바뀌어도 바둑판이 움직이지 않게 한다 */
+.reading { align-content: start; }
+
+/* 참고도는 내용이 짧다. 화면을 넘겨 둔 만큼(app.js가 알려 준다) 자리를 남겨 두어야 바둑판이 내려오지 않는다 */
+.studying { min-height: calc(100lvh + var(--scrolled)); }
+
+/* 가로로 눕힌 폰은 바둑판이 작으므로 판정도 작게 적는다 */
+@media (max-height: 420px) {
+  main { --verdict: 38px; }
+}
+
 /* 가로로 넓은 화면: 왼쪽에 바둑판, 오른쪽에 나머지 */
 @media (orientation: landscape) and (min-width: 700px) {
   main {
-    /* 바둑판과 그 아래 한 줄이 화면 높이에 꼭 맞게. 오른쪽에는 적어도 340px를 남긴다 */
-    --board: min(860px, 100svh - 48px - var(--gap), 100vw - 380px);
+    /* 바둑판과 그 아래 판정이 화면 높이에 꼭 맞게. 오른쪽에는 적어도 340px를 남긴다 */
+    --board: min(860px, 100svh - 24px - var(--verdict) - var(--gap), 100vw - 380px);
     grid-template-columns: var(--board) minmax(340px, 400px);
     grid-template-rows: auto 1fr;
     align-content: start;
@@ -87,6 +99,8 @@ header, .table, .side { width: min(100%, 640px); }
     justify-content: center;
     column-gap: 20px;
   }
+
+  .studying { min-height: 100dvh; } /* 바둑판이 늘 그 자리에 있으니 설명이 보이게 맨 위로 올라간다 */
 
   .table {
     grid-area: 1 / 1 / span 2;
@@ -136,24 +150,39 @@ header button { padding: 0 14px; }
 }
 
 /* 기보를 볼 때는 두지 않으므로, 바둑판 위에서도 화면을 넘길 수 있게 한다 */
-#board.reading { touch-action: auto; }
+.reading #board { touch-action: auto; }
 
-/* 안내가 없을 때도 자리를 비워 두어 아래쪽이 위아래로 움직이지 않게 한다 */
-#message {
-  display: flex;
+/* 판정과 참고도 단추. 안내가 없을 때도 자리를 비워 두어 아래쪽이 위아래로 움직이지 않게 한다 */
+.verdict {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   width: 100%;
-  min-height: 24px;
-  margin: 0;
+  min-height: var(--verdict);
   padding: 0 10px;
-  font-size: 16px;
-  line-height: 24px;
 }
 
-/* 가로로 눕힌 폰은 바둑판이 작으므로 글자도 줄인다 */
+#message {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin: 0;
+  font-size: 16px;
+  line-height: calc(var(--verdict) / 2);
+}
+
+/* 등급 표시는 앞에 두고, 줄이 바뀌어도 글자는 글자끼리 맞춘다 */
+#message:has(.mark) { padding-left: 23px; }
+#message .mark { position: absolute; left: 0; top: calc(var(--verdict) / 4 - 8px); }
+
+#diagram-toggle { min-width: 98px; min-height: 0; height: calc(var(--verdict) - 4px); padding: 0 12px; }
+
 @media (max-height: 420px) {
-  #message { padding: 0; font-size: 14px; }
+  .verdict { padding: 0; }
+  #message { font-size: 14px; }
+  #diagram-toggle { min-width: 78px; font-size: 15px; }
 }
 
 .controls {
@@ -221,6 +250,36 @@ button:disabled { opacity: 0.4; }
   color: var(--on-accent);
 }
 
+/* 붙어 있는 단추들: 하나만 고른다 */
+.tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.tabs button { border-radius: 0; margin-left: -1px; padding: 0 4px; }
+.tabs button:first-child { border-radius: 10px 0 0 10px; margin-left: 0; }
+.tabs button:last-child { border-radius: 0 10px 10px 0; }
+
+.tabs [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ───────── 참고도 ───────── */
+
+/* 참고도를 볼 때는 다른 것을 감추고 참고도의 설명과 단추만 남긴다 */
+#diagram { display: none; }
+.studying #diagram { display: grid; gap: var(--gap); }
+.studying .side > :not(#diagram) { display: none; }
+
+.lessons { display: grid; }
+.lessons > div { grid-area: 1 / 1; }
+.lessons > .behind { visibility: hidden; }
+.lessons p { margin: 0; font-size: 16px; line-height: 1.5; }
+.lessons small { display: block; margin-top: 8px; color: var(--soft-text); font-size: 14px; }
+
 /* ───────── 분석 ───────── */
 
 #report {
@@ -262,22 +321,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   display: grid;
   gap: 8px;
   padding-top: 4px;
-}
-
-/* 누구의 수를 볼지: 하나만 고른다 */
-.sides {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.sides button { border-radius: 0; margin-left: -1px; }
-.sides button:first-child { border-radius: 10px 0 0 10px; margin-left: 0; }
-.sides button:last-child { border-radius: 0 10px 10px 0; }
-
-.sides [aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 /* 어떤 수를 볼지: 여러 개를 켜고 끈다 */
@@ -401,6 +444,15 @@ fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6
 .white { fill: #fafaf7; stroke: #6d6a62; stroke-width: 0.5; }
 .last-on-black { fill: none; stroke: #ffffff; stroke-width: 1.6; }
 .last-on-white { fill: none; stroke: #17191a; stroke-width: 1.6; }
+.number-on-black, .number-on-white { font-weight: 600; text-anchor: middle; }
+.number-on-black { fill: #ffffff; }
+.number-on-white { fill: #17191a; }
+.cross { fill: none; stroke: var(--bad); stroke-width: 2.6; stroke-linecap: round; }
+.triangle-black, .triangle-white { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+.triangle-black { stroke: #17191a; }
+.triangle-white { stroke: #ffffff; }
+.square-black { fill: #17191a; stroke: #fafaf7; stroke-width: 0.8; }
+.square-white { fill: #fafaf7; stroke: #17191a; stroke-width: 0.8; }
 .guide { stroke: #b3261e; stroke-width: 1.4; }
 .preview { opacity: 0.6; }
 
@@ -417,7 +469,7 @@ fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6
 #graph {
   display: block;
   width: 100%;
-  height: 128px;
+  height: clamp(112px, 16svh, 128px); /* 폰에서는 넘기는 단추까지 한 화면에 들어오게 조금 낮춘다 */
   cursor: pointer;
   /* 옆으로 끌면 수를 넘기고, 위아래로 끌면 화면을 넘긴다 */
   touch-action: pan-y;

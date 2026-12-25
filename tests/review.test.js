@@ -195,6 +195,76 @@ test("고른 신경망이 안 되어 작은 것으로 시작했으면, 이어서
   assert.equal(engine.log.length, 7);
 });
 
+// 후보와 땅까지 답하는 엔진. 흑에게는 (15, 9), 백에게는 (3, 9)를 첫 번째로 권한다
+class TeachingEngine extends FakeEngine {
+  ends = []; // 참고도의 끝을 읽은 기록
+  async read(position, color, rules, visits, options) {
+    if (options?.owners) {
+      if (!this.open || this.fail("end", this)) throw new EngineLost();
+      this.ends.push({ position, color, visits });
+      return { owners: [this.ends.length] };
+    }
+    const reading = await super.read(position, color, rules, visits);
+    const best = color === BLACK ? { x: 15, y: 9 } : { x: 3, y: 9 };
+    return { ...reading, candidates: [{ ...best, lead: 0, prior: 0.5, line: [best, { x: best.x, y: 11 }, { pass: true }] }] };
+  }
+}
+
+test("다시 확인한 뒤에 악수마다 두 참고도의 끝에서 누구 땅이 될지 읽어 둔다", async () => {
+  const review = newReview();
+  const engine = new TeachingEngine([0, 0, 0, 0, 0, -7, -7]); // 5수째(흑)가 7집 손해
+  const phases = [];
+  await review.run(engine, settings(), () => phases.push(review.phase));
+  assert.deepEqual([...new Set(phases)], ["prepare", "download", "scan", "check", "study", null]);
+  assert.deepEqual([...review.owners], [[5, { better: [1], worse: [2] }]]);
+  const [better, worse] = engine.ends;
+  assert.equal(better.position.board[9][9], 0, "더 좋은 수순은 악수를 두기 전부터");
+  assert.deepEqual([better.position.board[9][15], better.position.board[11][15], better.color], [BLACK, WHITE, BLACK]);
+  assert.equal(worse.position.board[9][9], BLACK, "나쁜 까닭은 악수를 둔 뒤부터");
+  assert.deepEqual([worse.position.board[9][3], worse.position.board[11][3], worse.color], [WHITE, BLACK, WHITE]);
+  assert.equal(better.visits, QUICK);
+  assert.ok(review.isFinished(DEFAULT_LIMITS));
+});
+
+test("참고도를 준비하다 멈추거나 엔진이 끊기면 그 악수부터 다시 준비한다", async () => {
+  const review = newReview();
+  const engine = new TeachingEngine([0, -7, 0, -7, -7, -7, -7], (number, self) => number === "end" && self.starts === 1 && self.ends.length === 3);
+  await review.run(engine, settings(), () => {});
+  assert.equal(engine.starts, 2);
+  assert.equal(engine.ends.length, 1 + 2 * review.owners.size);
+  const all = [...review.owners.keys()];
+
+  const again = newReview();
+  const patient = new TeachingEngine([0, -7, 0, -7, -7, -7, -7]);
+  const read = patient.read;
+  patient.read = async function (...args) {
+    const reading = await read.apply(this, args);
+    if (this.ends.length === 3 && this.starts === 1) again.stop();
+    return reading;
+  };
+  assert.equal(await again.run(patient, settings(), () => {}), false);
+  assert.equal(again.owners.size, 1);
+  assert.equal(again.isFinished(DEFAULT_LIMITS), false);
+  assert.equal(await again.run(patient, settings(), () => {}), true);
+  assert.deepEqual([...again.owners.keys()], all);
+});
+
+test("기준을 낮추면 새로 악수가 된 수의 참고도만 더 준비하고, 신경망을 바꾸면 모두 새로 한다", async () => {
+  const review = newReview();
+  const engine = new TeachingEngine([0, 0, 0, 0, 0, -4.5, -4.5]);
+  const options = settings();
+  await review.run(engine, options, () => {});
+  assert.equal(engine.ends.length, 0, "4.5집은 확인만 하고 악수는 아니다");
+  options.limits = { slip: 2, mistake: 4, blunder: 10 };
+  assert.deepEqual([review.toCheck(options.limits), review.toStudy(options.limits)], [[], [5]]);
+  const reads = engine.log.length;
+  await review.run(engine, options, () => {});
+  assert.equal(engine.log.length, reads, "읽은 국면은 다시 읽지 않는다");
+  assert.deepEqual([...review.owners.keys()], [5]);
+  await review.run(engine, { ...options, network: "strong" }, () => {});
+  assert.deepEqual(review.owners.get(5), { better: [3], worse: [4] });
+});
+
 test("남은 시간은 읽는 속도를 안 뒤부터 알려 준다", () => {
   const review = newReview();
   assert.equal(review.secondsLeft(DEFAULT_LIMITS), null);

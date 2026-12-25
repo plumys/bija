@@ -10,6 +10,8 @@ import { keepAwake } from "./awake.js";
 import { loadSettings } from "./settings.js";
 import { setUpSettings } from "./settings-dialog.js";
 import { markIcon } from "./svg.js";
+import { canStudy } from "./variation.js";
+import { makeLesson } from "./lesson.js";
 
 const element = (id) => document.getElementById(id);
 const colorName = (color) => (color === BLACK ? "흑" : "백");
@@ -28,6 +30,7 @@ let saved = null;        // 고른 신경망이 이 기기에 있는지. 아직 
 // 목록과 그래프에 보여 줄 것
 let side = null;         // BLACK, WHITE 또는 null(둘 다)
 const shown = { blunder: true, mistake: true, slip: false, good: true };
+const BAD = ["blunder", "mistake", "slip"]; // 참고도를 보여 줄 등급
 
 // app.js가 알려 주는 함수들
 let goTo;                // 다른 수로 옮긴다
@@ -50,18 +53,36 @@ export function closeReview() {
   keepAwake(false);
 }
 
-// 방금 둔 수(number번째)의 판정을 한 줄로 적는다. 판정이 없으면 null
-//   백 악수 · 6.3집 손해 · 승률 58% → 31%
+// 방금 둔 수(number번째)의 판정. 판정이 없으면 null
+//   texts    ["백 악수 · 6.3집 손해", "승률 58% → 31%"]. 자리가 좁으면 이 단위로 줄을 바꾼다
+//   studied  참고도를 보여 줄 수 있으면 true
 export function verdictAt(number) {
   if (number === 0 && review?.isFinished(settings.limits)) {
     const hasBad = [...judged.values()].some((item) => item.grade === "blunder" || item.grade === "mistake");
-    return { grade: null, text: `분석이 끝났어요. ${hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!"}` };
+    return { grade: null, texts: ["분석이 끝났어요.", hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!"], studied: false };
   }
   const item = judged.get(number);
   if (!item) return null;
   const { move, grade } = item;
   const name = [colorName(move.color), grade && GRADES[grade], move.pass && "한 수 쉼"].filter(Boolean).join(" ");
-  return { grade, text: [name, lossText(item), `승률 ${ratesText(item)}`].join(" · ") };
+  return {
+    grade,
+    texts: [`${name} · ${lossText(item)}`, `승률 ${ratesText(item)}`],
+    studied: BAD.includes(grade) && canStudy(review.readings, number),
+  };
+}
+
+// number번째 수의 참고도 두 개와 설명. diagram.js가 보여 준다. 모양은 lesson.js의 설명
+export function lessonAt(number) {
+  return makeLesson({
+    positions: review.positions,
+    readings: review.readings,
+    owners: review.owners.get(number) ?? null,
+    item: judged.get(number),
+    next: judged.get(number + 1) ?? null,
+    missed: settings.limits.slip,
+    waiting: review.toStudy(settings.limits).includes(number),
+  });
 }
 
 // number번째 수까지 둔 국면의 형세. 아직 읽지 않았으면 ""
@@ -174,6 +195,7 @@ function describeReport() {
   const total = review.moves.length;
   const read = Math.max(0, total - review.unread + 1); // 처음 국면은 빼고 센다
   const checks = review.toCheck(settings.limits).length;
+  const studies = review.toStudy(settings.limits).length;
 
   if (review.running) {
     const button = "멈추기";
@@ -187,6 +209,10 @@ function describeReport() {
       const checked = review.readings.filter((reading) => reading.deep).length;
       return { title: `다시 확인하는 중 · ${checks}곳 남음`, detail, ratio: checked / (checked + checks), button };
     }
+    if (review.phase === "study") {
+      const studied = review.owners.size;
+      return { title: `참고도를 준비하는 중 · ${studies}개 남음`, detail, ratio: studied / (studied + studies), button };
+    }
     return { title: "엔진을 준비하는 중", button };
   }
   if (problem) return { title: "분석을 계속하지 못했어요", detail: problem, button: "다시 시도" };
@@ -196,6 +222,7 @@ function describeReport() {
   }
   if (review.unread > 0) return { title: `${read} / ${total}수까지 읽었어요`, button: "이어서 분석" };
   if (checks > 0) return { title: `${checks}곳을 더 확인할 수 있어요`, button: "이어서 분석" };
+  if (studies > 0) return { title: `참고도 ${studies}개를 더 준비할 수 있어요`, button: "이어서 분석" };
   return null;
 }
 
