@@ -35,7 +35,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-/* 맨 위에서 당겨도 새로 고침이 되지 않게. 분석한 것이 사라진다 */
+/* 맨 위에서 당겨도 새로 고침이 되지 않게. 하던 분석이 멈춘다 */
 html { overscroll-behavior-y: none; }
 
 body {
@@ -61,7 +61,8 @@ main {
            calc(env(safe-area-inset-bottom) + 12px)
            calc(env(safe-area-inset-left) + 6px);
   display: grid;
-  align-content: center;
+  /* 위쪽에 붙여서, 아래쪽 내용이 바뀌어도 바둑판이 움직이지 않게 한다 */
+  align-content: start;
   justify-items: center;
   gap: var(--gap);
 }
@@ -75,9 +76,6 @@ header, .table, .side { width: min(100%, 640px); }
 
 .table { justify-items: center; }
 .side { padding: 0 10px; }
-
-/* 기보를 볼 때는 위쪽에 붙여서, 아래쪽 내용이 바뀌어도 바둑판이 움직이지 않게 한다 */
-.reading { align-content: start; }
 
 /* 참고도는 내용이 짧다. 화면을 넘겨 둔 만큼(app.js가 알려 준다) 자리를 남겨 두어야 바둑판이 내려오지 않는다 */
 .studying { min-height: calc(100lvh + var(--scrolled)); }
@@ -94,7 +92,6 @@ header, .table, .side { width: min(100%, 640px); }
     --board: min(860px, 100svh - 24px - var(--verdict) - var(--gap), 100vw - 380px);
     grid-template-columns: var(--board) minmax(340px, 400px);
     grid-template-rows: auto 1fr;
-    align-content: start;
     align-items: start;
     justify-content: center;
     column-gap: 20px;
@@ -185,14 +182,14 @@ header button { padding: 0 14px; }
   #diagram-toggle { min-width: 78px; font-size: 15px; }
 }
 
-.controls {
+#controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.controls button { flex-shrink: 0; }
+#controls button { flex-shrink: 0; }
 
 #status {
   margin: 0;
@@ -266,6 +263,49 @@ button:disabled { opacity: 0.4; }
   background: var(--accent);
   color: var(--on-accent);
 }
+
+/* ───────── 최근 기보 ───────── */
+
+.reading #recent { display: none; }
+
+#recent h2 {
+  margin: 6px 0 4px;
+  font-size: 17px;
+}
+
+#games {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#games li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border-top: 1px solid var(--hairline);
+}
+
+#games button {
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+
+#games button:first-child {
+  padding: 9px 0;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+#games button:last-child {
+  width: 44px;
+  padding: 0;
+  color: var(--soft-text);
+  font-size: 22px;
+}
+
+#games small { display: block; color: var(--soft-text); font-size: 14px; }
 
 /* ───────── 참고도 ───────── */
 

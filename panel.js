@@ -4,10 +4,11 @@ import { BLACK, WHITE } from "./rules.js";
 import { pointsText } from "./kifu.js";
 import { GRADES } from "./judge.js";
 import { DownloadError, Engine, EngineLost, NETWORKS, isDownloaded } from "./engine.js";
-import { Review } from "./review.js";
+import { EngineChanged, Review } from "./review.js";
 import { Graph } from "./graph.js";
 import { keepAwake } from "./awake.js";
 import { loadSettings } from "./settings.js";
+import { saveAnalysis } from "./library.js";
 import { setUpSettings } from "./settings-dialog.js";
 import { markIcon } from "./svg.js";
 import { canStudy } from "./variation.js";
@@ -24,8 +25,14 @@ const settings = loadSettings();
 let review = null;       // 열어 둔 기보의 분석. 기보가 없으면 null
 let judged = new Map();  // 수의 번호 → 판정
 let index = 0;           // 지금 보고 있는 국면
-let problem = "";        // 분석을 못 하게 된 까닭
+let problem = null;      // 분석을 못 하게 된 까닭. describeProblem의 설명
 let saved = null;        // 고른 신경망이 이 기기에 있는지. 아직 모르면 null
+
+// 분석을 이 기기에 보관하는 일
+const KEEP_EVERY = 10000; // 분석하는 동안에는 10초마다 보관한다. 페이지가 갑자기 닫혀도 거의 잃지 않는다
+let changed = false;     // 보관한 뒤에 더 읽었으면 true
+let keptAt = 0;          // 마지막으로 보관한 때
+let kept = null;         // 보관되어 있으면 true, 하지 못했으면 false, 아직이면 null
 
 // 목록과 그래프에 보여 줄 것
 let side = null;         // BLACK, WHITE 또는 null(둘 다)
@@ -39,17 +46,23 @@ let showBoard;           // 바둑판이 보이게 화면을 넘긴다
 
 // ───────── 2. app.js가 부르는 것들 ─────────
 
-export function openReview(kifu, positions) {
+// 기보의 분석을 화면에 연다. analysis는 보관해 두었던 분석. 없으면 null
+// 분석을 어디까지 했는지 돌려준다. review.js의 progress
+export function openReview(kifu, positions, analysis) {
   closeReview();
   review = new Review(kifu, positions);
+  kept = review.restore(analysis) || null;
+  judge();
   checkSaved();
+  return review.progress(settings.limits);
 }
 
 export function closeReview() {
   review?.stop();
+  keepReview();
   review = null;
-  problem = "";
-  judged.clear();
+  problem = null;
+  judge();
   keepAwake(false);
 }
 
@@ -107,15 +120,23 @@ function ratesText({ before, after }) {
 
 async function analyze() {
   const mine = review;
-  problem = "";
+  if (problem?.startOver) mine.reset();
+  problem = null;
   keepAwake(true);
+  keptAt = Date.now();
   try {
-    await mine.run(engine, settings, () => { if (review === mine) redrawSoon(); });
+    await mine.run(engine, settings, () => {
+      if (review !== mine) return;
+      changed = true;
+      if (Date.now() - keptAt >= KEEP_EVERY) keepReview();
+      redrawSoon();
+    });
   } catch (error) {
     console.error(error);
-    if (review === mine) problem = reasonText(error);
+    if (review === mine) problem = describeProblem(error);
   } finally {
     if (review === mine && !mine.running) {
+      keepReview();
       keepAwake(false);
       checkSaved();
       redrawSoon();
@@ -123,10 +144,33 @@ async function analyze() {
   }
 }
 
-function reasonText(error) {
-  if (error instanceof DownloadError) return error.message;
-  if (error instanceof EngineLost) return "엔진이 자꾸 멈춰요. 다시 시도해도 같으면 이 페이지를 새로 고쳐 주세요.";
-  return `엔진을 켜지 못했어요. (${error.message})`;
+// 지금까지 읽은 것을 이 기기에 보관한다. 새로 읽은 것이 없으면 아무 일도 하지 않는다.
+export async function keepReview() {
+  const mine = review;
+  const analysis = changed ? mine?.save() : null;
+  changed = false;
+  if (!analysis) return;
+  keptAt = Date.now();
+  const done = await saveAnalysis(mine.id, analysis, mine.progress(settings.limits));
+  if (review !== mine) return;
+  kept = done;
+  if (!done) changed = true; // 다음 기회에 다시 해 본다
+  redrawSoon();
+}
+
+// 무엇이 문제이고(detail) 어떤 단추(button)를 보여 줄지. startOver면 단추를 눌렀을 때 읽은 것을 버리고 처음부터 한다.
+function describeProblem(error) {
+  const button = "다시 시도";
+  if (error instanceof DownloadError) return { detail: error.message, button };
+  if (error instanceof EngineChanged) {
+    return {
+      detail: "앞에서 읽던 방식으로 엔진을 켤 수 없어서 이어 가지 못해요. 이 페이지를 새로 고쳐 보고, 그래도 같으면 처음부터 다시 읽어 주세요.",
+      button: "처음부터 다시",
+      startOver: true,
+    };
+  }
+  if (error instanceof EngineLost) return { detail: "엔진이 자꾸 멈춰요. 다시 시도해도 같으면 이 페이지를 새로 고쳐 주세요.", button };
+  return { detail: `엔진을 켜지 못했어요. (${error.message})`, button };
 }
 
 async function checkSaved() {
@@ -144,9 +188,13 @@ function redrawSoon() {
   waiting = true;
   requestAnimationFrame(() => {
     waiting = false;
-    judged = new Map(review?.judge(settings.limits).map((item) => [item.number, item]));
+    judge();
     redraw();
   });
+}
+
+function judge() {
+  judged = new Map(review?.judge(settings.limits).map((item) => [item.number, item]));
 }
 
 // ───────── 4. 그리기 ─────────
@@ -158,7 +206,7 @@ const gradeButtons = Object.keys(GRADES).map((grade) => [grade, element(`grade-$
 
 export function drawPanel(number) {
   index = number;
-  const started = Boolean(review) && review.unread < review.readings.length;
+  const started = Boolean(review?.started);
   const set = (hidden, ...ids) => ids.forEach((id) => element(id).toggleAttribute("hidden", hidden));
   set(started, "slider", "first", "last");
   set(!started, "graph", "previous-bad", "next-bad", "found");
@@ -193,7 +241,7 @@ function drawReport() {
 
 function describeReport() {
   const total = review.moves.length;
-  const read = Math.max(0, total - review.unread + 1); // 처음 국면은 빼고 센다
+  const now = Math.max(0, total - review.unread + 1); // 훑고 있는 수. 그 앞까지는 다 읽었다
   const checks = review.toCheck(settings.limits).length;
   const studies = review.toStudy(settings.limits).length;
 
@@ -204,7 +252,7 @@ function describeReport() {
       const ratio = review.downloaded;
       return { title: `신경망을 내려받는 중 · ${Math.round(ratio * 100)}%`, detail: "처음 한 번만 받으면 돼요.", ratio, button };
     }
-    if (review.phase === "scan") return { title: `수를 훑는 중 · ${read} / ${total}`, detail, ratio: read / total, button };
+    if (review.phase === "scan") return { title: `수를 훑는 중 · ${now} / ${total}`, detail, ratio: now / total, button };
     if (review.phase === "check") {
       const checked = review.readings.filter((reading) => reading.deep).length;
       return { title: `다시 확인하는 중 · ${checks}곳 남음`, detail, ratio: checked / (checked + checks), button };
@@ -215,12 +263,12 @@ function describeReport() {
     }
     return { title: "엔진을 준비하는 중", button };
   }
-  if (problem) return { title: "분석을 계속하지 못했어요", detail: problem, button: "다시 시도" };
-  if (review.unread > total) return { title: "악수와 좋은 수를 찾아요", detail: beforeText(), button: "분석 시작" };
+  if (problem) return { title: "분석을 계속하지 못했어요", ...problem };
+  if (!review.started) return { title: "악수와 좋은 수를 찾아요", detail: beforeText(), button: "분석 시작" };
   if (settings.network !== review.wanted) {
-    return { title: "신경망을 바꾸었어요", detail: "새 신경망으로 처음부터 다시 읽을 수 있어요.", button: "다시 분석" };
+    return { title: "다른 신경망으로 읽은 분석이에요", detail: "지금 고른 신경망으로 처음부터 다시 읽을 수 있어요.", button: "다시 분석" };
   }
-  if (review.unread > 0) return { title: `${read} / ${total}수까지 읽었어요`, button: "이어서 분석" };
+  if (review.unread > 0) return { title: `${now - 1} / ${total}수까지 읽었어요`, button: "이어서 분석" };
   if (checks > 0) return { title: `${checks}곳을 더 확인할 수 있어요`, button: "이어서 분석" };
   if (studies > 0) return { title: `참고도 ${studies}개를 더 준비할 수 있어요`, button: "이어서 분석" };
   return null;
@@ -241,8 +289,10 @@ function summaryText() {
   const time = timeText(review.elapsed / 1000);
   return [
     `${time} 동안 분석했어요. (${name}, ${chip}, 1초에 ${Math.round(review.speed)}번 읽음)`,
-    "‘약’은 빠르게 읽고 어림한 집 수예요.",
     fallback,
+    kept === true && "분석은 이 기기에 보관해 두었어요.",
+    kept === false && "분석을 이 기기에 보관하지 못해서, 페이지를 닫으면 사라져요.",
+    "‘약’은 빠르게 읽고 어림한 집 수예요.",
   ].filter(Boolean).join(" ");
 }
 
@@ -325,6 +375,11 @@ function jumpTo(event) {
 
 export function setUpPanel(callbacks) {
   ({ goTo, redraw, showBoard } = callbacks);
+
+  // 다른 앱으로 나가면 브라우저가 이 페이지를 닫아 버리기도 하므로, 나갈 때도 보관한다
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) keepReview();
+  });
 
   const openSettings = setUpSettings(settings, () => {
     checkSaved();

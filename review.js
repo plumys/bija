@@ -12,11 +12,15 @@ import { DEEP, QUICK, judgeAll } from "./judge.js";
 import { EngineLost } from "./engine.js";
 import { makeStudy } from "./variation.js";
 
+// 앞에서 읽을 때는 되던 신경망이나 그래픽 칩을 이제 쓸 수 없다는 뜻. 이어서 할 수는 없지만 처음부터는 다시 할 수 있다.
+export class EngineChanged extends EngineLost {}
+
 // 악수 기준의 80%만 되어도 다시 확인한다. 짧게 읽어 4집 손해로 보인 수가 깊이 읽으면 5집을 넘기도 한다.
 const SUSPECT = 0.8;
 
 const MAX_LOST = 3;   // 엔진이 잇달아 이만큼 멈추면 포기한다
 const RECENT = 30;    // 속도는 최근에 읽은 이만큼만 보고 계산한다
+const VERSION = 1;    // 보관하는 모양. 읽는 방법이나 모양을 바꾸면 하나 올린다. 예전 것은 버리고 다시 읽는다
 
 export class Review {
   job = null;         // 지금 하고 있는 분석. 없으면 null
@@ -30,6 +34,7 @@ export class Review {
   pause = 1000;       // 엔진이 멈추면 이만큼 쉬었다가 다시 시작한다(밀리초)
 
   constructor(kifu, positions) {
+    this.id = kifu.id; // 보관함에서 찾을 이름
     this.positions = positions;
     this.moves = kifu.moves.slice(0, positions.length - 1);
     this.firstColor = kifu.firstColor;
@@ -57,6 +62,17 @@ export class Review {
   // 아직 한 번도 읽지 않은 국면 수
   get unread() {
     return this.readings.filter((reading) => !reading).length;
+  }
+
+  // 국면을 하나라도 읽었는지
+  get started() {
+    return this.unread < this.readings.length;
+  }
+
+  // 분석을 어디까지 했는지: "none"(시작 전) | "part"(하다가 멈춤) | "done"(다 함)
+  progress(limits) {
+    if (!this.started) return "none";
+    return this.isFinished(limits) ? "done" : "part";
   }
 
   // 깊이 읽어야 할 국면들. 손해가 큰 수의 앞뒤부터.
@@ -160,18 +176,22 @@ export class Review {
       change(stage);
     });
     if (!isMine()) return;
-    if (resuming) {
-      // 그래픽 칩을 잠깐 못 쓰게 되어 다른 방식으로 켜졌다. 읽은 것을 버리지 말고 다시 켜 본다.
-      if (engine.network !== this.network || engine.backend !== this.backend) throw new EngineLost();
-      return;
-    }
+    // 그래픽 칩을 잠깐 못 쓰게 되면 다른 방식으로 켜진다. 읽은 것을 버리지 말고 다시 켜 본다.
+    const slower = this.backend === "webgpu" && engine.backend !== "webgpu";
+    if (resuming && (engine.network !== this.network || slower)) throw new EngineChanged();
+    if (!resuming) this.reset();
+    this.wanted = wanted;
+    this.network = engine.network;
+    this.backend = engine.backend;
+  }
+
+  // 읽은 것을 모두 버린다. 다음에 run을 부르면 처음부터 읽는다.
+  reset() {
     this.readings.fill(null);
     this.owners.clear();
     this.times = { quick: [], deep: [] };
     this.elapsed = 0;
-    this.wanted = wanted;
-    this.network = engine.network;
-    this.backend = engine.backend;
+    this.wanted = this.network = this.backend = null;
   }
 
   async readAll(job, settings, change, isMine) {
@@ -215,6 +235,24 @@ export class Review {
     times.push(time);
     if (times.length > RECENT) times.shift();
     return reading;
+  }
+
+  // 지금까지 읽은 것을 보관할 모양으로 꺼낸다. 아직 읽은 것이 없으면 null
+  save() {
+    if (!this.started) return null;
+    const { wanted, network, backend, elapsed, times, readings, owners } = this;
+    return {
+      version: VERSION, wanted, network, backend, elapsed,
+      times: { quick: [...times.quick], deep: [...times.deep] }, readings: [...readings], owners: new Map(owners),
+    };
+  }
+
+  // save로 꺼내 둔 것을 되살린다. 되살렸으면 true, 쓸 수 없는 것이면 false
+  restore(saved) {
+    if (saved?.version !== VERSION || saved.readings.length !== this.readings.length) return false;
+    const { wanted, network, backend, elapsed, times, readings, owners } = saved;
+    Object.assign(this, { wanted, network, backend, elapsed, times, readings, owners });
+    return true;
   }
 
   // 멈추고 엔진을 끈다. 지금까지 읽은 것은 남는다.

@@ -1,8 +1,10 @@
 import { BLACK, WHITE, newPosition, opponent, playMove } from "./rules.js";
-import { KifuError, buildPositions, pointsText, readKifu } from "./kifu.js";
+import { KifuError, buildPositions, playersText, pointsText, readKifu } from "./kifu.js";
 import { drawBoard, pointAt } from "./board.js";
-import { closeReview, drawPanel, lessonAt, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
+import { closeReview, drawPanel, keepReview, lessonAt, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
 import { closeDiagram, diagramView, drawDiagramPanel, goToStep, openDiagram, setUpDiagram } from "./diagram.js";
+import { forgetPlace, gameId, lastPlace, loadAnalysis, rememberPlace, saveGame } from "./library.js";
+import { refreshRecent, setUpRecent } from "./recent.js";
 import { markIcon } from "./svg.js";
 
 // ───────── 1. 기억하기: 국면을 순서대로 쌓아 둔다 ─────────
@@ -87,8 +89,8 @@ function drawText() {
   element("status").textContent = [place, situationAt(index)].filter(Boolean).join(" · ");
   element("captured").textContent = `${turn} · 따낸 돌 흑 ${captured[BLACK]} 백 ${captured[WHITE]}`;
 
+  element("controls").hidden = !kifu && index === 0; // 돌을 하나도 두지 않았으면 알려 줄 것도 무를 것도 없다
   element("undo").hidden = Boolean(kifu);
-  element("undo").disabled = index === 0;
   element("close").hidden = !kifu;
   element("navigation").hidden = !kifu;
   slider.max = end;
@@ -104,8 +106,7 @@ function drawHeader() {
     element("info").textContent = "기보를 열거나 직접 두어 보세요.";
     return;
   }
-  const player = ({ name, rank }, color) => `${colorName(color)} ${[name, rank].filter(Boolean).join(" ") || "이름 없음"}`;
-  element("players").textContent = `${player(kifu.black, BLACK)}\n${player(kifu.white, WHITE)}`;
+  element("players").textContent = playersText(kifu).join("\n");
   const rules = { korean: "한국룰", japanese: "일본룰", chinese: "중국룰" };
   const blackSetup = kifu.setup.filter((stone) => stone.color === BLACK).length;
   element("info").textContent = [
@@ -161,11 +162,66 @@ element("undo").addEventListener("click", () => {
   draw();
 });
 
-// ───────── 4. 기보 열고 넘기기 ─────────
+// ───────── 4. 기보 열고 닫기 ─────────
+
+// 기보를 열어 number수부터 보여 준다. 전에 분석한 것이면 분석도 꺼내 온다.
+// 열지 못하면 까닭을 알려 주고 보던 화면에 그대로 있는다.
+// game: { name, bytes } 파일의 이름과 내용. 파일을 읽는 중이면 다 읽을 때까지 기다린다(promise)
+async function openGame(game, number = 0) {
+  try {
+    const { name, bytes } = await game;
+    const opened = { ...readKifu(bytes), id: await gameId(bytes) };
+    const built = buildPositions(opened);
+    // 먼저 보관하고 꺼낸다. 그래야 보고 있던 기보를 다시 열어도 방금까지 읽은 것이 나온다.
+    keepReview();
+    const analysis = await loadAnalysis(opened.id);
+
+    closeDiagram();
+    kifu = opened;
+    positions = built.positions;
+    index = Math.min(number, positions.length - 1);
+    notice = built.problem ? `${built.problem}번째 수를 둘 수 없어서 그 앞까지만 보여 드려요.` : "";
+    const progress = openReview(kifu, positions, analysis);
+    saveGame({ id: kifu.id, name, bytes, opened: Date.now(), progress });
+    rememberPlace(kifu.id, index);
+    drawHeader();
+    scrollTo({ top: 0, behavior: "instant" });
+  } catch (error) {
+    if (!(error instanceof KifuError)) console.error(error);
+    notice = "기보를 열지 못했어요. "
+      + (error instanceof KifuError ? error.message : "파일을 다시 확인해 주세요.");
+  }
+  draw();
+}
+
+const readFile = async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+
+element("open").addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  fileInput.value = ""; // 같은 파일을 다시 골라도 열리게 한다
+  if (file) openGame(readFile(file));
+});
+
+element("close").addEventListener("click", () => {
+  closeReview();
+  forgetPlace();
+  kifu = null;
+  positions = [newPosition()];
+  index = 0;
+  notice = "";
+  drawHeader();
+  draw();
+  refreshRecent();
+});
+
+// ───────── 5. 기보 넘기기 ─────────
 
 function goTo(number) {
   index = Math.max(0, Math.min(positions.length - 1, number));
   notice = "";
+  rememberPlace(kifu.id, index);
   draw();
 }
 
@@ -176,47 +232,13 @@ function showBoard(end = boardSvg) {
   if (top < 0 || bottom > innerHeight) boardSvg.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-element("open").addEventListener("click", () => fileInput.click());
-
-fileInput.addEventListener("change", async () => {
-  const file = fileInput.files[0];
-  fileInput.value = ""; // 같은 파일을 다시 골라도 열리게 한다
-  if (!file) return;
-  try {
-    const opened = readKifu(new Uint8Array(await file.arrayBuffer()));
-    const built = buildPositions(opened);
-    closeDiagram();
-    kifu = opened;
-    positions = built.positions;
-    index = 0;
-    notice = built.problem ? `${built.problem}번째 수를 둘 수 없어서 그 앞까지만 보여 드려요.` : "";
-    openReview(kifu, positions);
-    drawHeader();
-  } catch (error) {
-    if (!(error instanceof KifuError)) console.error(error);
-    notice = "기보를 열지 못했어요. "
-      + (error instanceof KifuError ? error.message : "파일을 다시 확인해 주세요.");
-  }
-  draw();
-});
-
-element("close").addEventListener("click", () => {
-  closeReview();
-  kifu = null;
-  positions = [newPosition()];
-  index = 0;
-  notice = "";
-  drawHeader();
-  draw();
-});
-
 slider.addEventListener("input", () => goTo(Number(slider.value)));
 element("first").addEventListener("click", () => goTo(0));
 element("previous").addEventListener("click", () => goTo(index - 1));
 element("next").addEventListener("click", () => goTo(index + 1));
 element("last").addEventListener("click", () => goTo(positions.length - 1));
 
-// ───────── 5. 참고도 열고 닫기 ─────────
+// ───────── 6. 참고도 열고 닫기 ─────────
 
 let scrolled = 0; // 참고도를 열기 전에 화면을 얼마나 넘겨 두었는지
 
@@ -240,7 +262,7 @@ toggle.addEventListener("click", (event) => {
   else enterDiagram();
 });
 
-// ───────── 6. 키보드로 넘기기 ─────────
+// ───────── 7. 키보드로 넘기기 ─────────
 
 // PC에서는 방향키와 Home, End 키로도 넘긴다. 참고도에서는 참고도의 돌을 넘기고, Esc로 닫는다.
 document.addEventListener("keydown", (event) => {
@@ -255,7 +277,17 @@ document.addEventListener("keydown", (event) => {
   go(places[event.key]);
 });
 
+// ───────── 8. 시작하기 ─────────
+
 setUpDiagram({ redraw: () => draw() });
 setUpPanel({ goTo, redraw: () => draw(), showBoard });
+setUpRecent({ openGame });
 drawHeader();
 draw();
+
+// 기보를 닫지 않고 나갔으면 보던 자리를 다시 보여 준다.
+refreshRecent().then((games) => {
+  const place = lastPlace();
+  const game = games.find(({ id }) => id === place?.id);
+  if (game && !kifu) openGame(game, place.index);
+});

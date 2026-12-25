@@ -5,6 +5,7 @@
 //   komi           덤(숫자). 적혀 있지 않으면 null
 //   rules          "korean" | "japanese" | "chinese" | 그 밖의 글자. 모르면 null
 //   result         결과(사람이 읽는 글). 모르면 빈 글자
+//   date           둔 날. "2026-12-25"처럼 적혀 있다. 모르면 빈 글자
 //   setup          처음부터 놓여 있는 돌(접바둑 등) [{ x, y, color }]
 //   moves          둔 수 [{ x, y, color }]. 한 수 쉬기는 { pass: true, color }
 //   firstColor     먼저 두는 색
@@ -164,6 +165,7 @@ function parseSgf(text) {
     komi: readKomi(info("KM")),
     rules: readRules(info("RU")),
     result: readResult(info("RE")),
+    date: info("DT"),
     setup,
     moves,
     firstColor,
@@ -239,6 +241,7 @@ function parseGib(text) {
   // 접바둑에서 백이 덤을 받는 약속(DUM)이 따로 있으면 뜻이 분명하지 않아 모른다고 둔다.
   const extra = number([main, /,\s*DUM:(\d+)/], [tag, /,\s*D(\d+)/]);
   const komi = extra ? null : number([main, /,\s*GONGJE:(-?\d+)/], [tag, /,\s*G(-?\d+)/]);
+  const [, ...date] = tag.match(/,\s*C(\d+):(\d+):(\d+)/) ?? []; // C2016:03:26 → ["2016", "03", "26"]
   const result = { 0: `B+${margin / 10}`, 1: `W+${margin / 10}`, 3: "B+R", 4: "W+R", 7: "B+T", 8: "W+T" }[code] ?? "";
 
   return finish({
@@ -247,6 +250,7 @@ function parseGib(text) {
     komi: komi === null ? null : komi / 10,
     rules: "korean", // 파일에는 적혀 있지 않지만 타이젬은 한국룰을 쓴다
     result: readResult(result),
+    date: date.join("-"),
     setup,
     moves,
     firstColor: null,
@@ -279,6 +283,12 @@ function readResult(value) {
   const points = Number(how);
   if (how === "" || !Number.isFinite(points) || points === 0) return `${winner} 승`;
   return `${winner} ${pointsText(points)} 승`;
+}
+
+// 두 사람을 ["흑 홍길동 5단", "백 이름 없음"]처럼 적는다.
+export function playersText({ black, white }) {
+  const text = ({ name, rank }) => [name, rank].filter(Boolean).join(" ") || "이름 없음";
+  return [`흑 ${text(black)}`, `백 ${text(white)}`];
 }
 
 // 6.5 → "6집 반", 0.5 → "반집", 3 → "3집"

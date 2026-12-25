@@ -2,18 +2,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BLACK, EMPTY, WHITE } from "../rules.js";
-import { KifuError, buildPositions, pointsText, readKifu } from "../kifu.js";
+import { KifuError, buildPositions, playersText, pointsText, readKifu } from "../kifu.js";
 
 const bytes = (text) => new TextEncoder().encode(text);
 const read = (text) => readKifu(bytes(text));
 
 test("SGF의 대국 정보와 수순을 읽는다", () => {
-  const kifu = read("(;SZ[19]KM[6.5]RU[Korean]PB[김흑돌]BR[3단]PW[이백돌]RE[B+2.5];B[pd];W[dp];B[pp])");
+  const kifu = read("(;SZ[19]KM[6.5]RU[Korean]PB[김흑돌]BR[3단]PW[이백돌]RE[B+2.5]DT[2026-12-25];B[pd];W[dp];B[pp])");
   assert.deepEqual(kifu.black, { name: "김흑돌", rank: "3단" });
   assert.equal(kifu.white.name, "이백돌");
   assert.equal(kifu.komi, 6.5);
   assert.equal(kifu.rules, "korean");
   assert.equal(kifu.result, "흑 2집 반 승");
+  assert.equal(kifu.date, "2026-12-25");
   assert.deepEqual(kifu.moves, [
     { x: 15, y: 3, color: BLACK },
     { x: 3, y: 15, color: WHITE },
@@ -79,6 +80,7 @@ test("타이젬 GIB를 읽는다", () => {
     "\\[GAMEBLACKNAME=흑번 (5단)\\]",
     "\\[GAMEWHITENAME=백번 (4단)\\]",
     "\\[GAMEINFOMAIN=GBKIND:3,GRLT:1,ZIPSU:35,DUM:0,GONGJE:65,TCNT:2\\]",
+    "\\[GAMETAG=S0,R0,D0,G65,W1,Z35,T30-3-1200,\t\tC2015:08:29:22:56,\t\tI:hong,L:17\\]",
     "\\HE", "\\GS", "2 1 0", "119 0 &4",
     "INI 0 1 0 &4 ",
     "STO 0 2 1 15 3 ",
@@ -88,6 +90,7 @@ test("타이젬 GIB를 읽는다", () => {
   assert.deepEqual(kifu.black, { name: "흑번", rank: "5단" });
   assert.equal(kifu.komi, 6.5);
   assert.equal(kifu.result, "백 3집 반 승");
+  assert.equal(kifu.date, "2015-08-29");
   assert.deepEqual(kifu.moves, [{ x: 15, y: 3, color: BLACK }, { x: 3, y: 15, color: WHITE }]);
 });
 
@@ -105,6 +108,13 @@ test("읽을 수 없는 파일은 이유를 알려 준다", () => {
   assert.throws(() => read("(;B[zz])"), /좌표/);
   assert.throws(() => read("(;KM[6.5])"), /둔 수가 없어요/);
   assert.throws(() => read("(;B[pd];AB[dd])"), /도중에/);
+});
+
+test("날짜와 이름이 없는 기보도 있다", () => {
+  const kifu = read("(;PB[홍길동];B[pd])");
+  assert.equal(kifu.date, "");
+  assert.equal(read("\\[GAMEBLACKNAME=흑\\]\nINI 0 1 0 &4\nSTO 0 2 1 0 0").date, "");
+  assert.deepEqual(playersText(kifu), ["흑 홍길동", "백 이름 없음"]);
 });
 
 test("집 수를 우리말로 바꾼다", () => {

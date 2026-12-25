@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { BLACK, WHITE } from "../rules.js";
 import { buildPositions } from "../kifu.js";
 import { DEEP, DEFAULT_LIMITS, QUICK } from "../judge.js";
-import { Review } from "../review.js";
+import { EngineChanged, Review } from "../review.js";
 import { EngineLost } from "../engine.js";
 
 const kifu = {
@@ -272,4 +272,79 @@ test("남은 시간은 읽는 속도를 안 뒤부터 알려 준다", () => {
   review.times.quick = [5000, 200, 200]; // 첫 번째는 준비 때문에 오래 걸렸다
   assert.ok(Math.abs(review.secondsLeft(DEFAULT_LIMITS) - 7 * 0.2) < 1e-9);
   assert.equal(review.speed, QUICK / 0.2);
+});
+
+// 보관함에 넣었다 꺼낸 것처럼 똑같이 베낀다
+const kept = (review) => structuredClone(review.save());
+
+test("꺼내 둔 분석을 되살리면 멈춘 곳부터 이어서 읽는다", async () => {
+  const review = newReview();
+  assert.equal(review.save(), null, "읽은 것이 없으면 꺼낼 것도 없다");
+  assert.equal(review.progress(DEFAULT_LIMITS), "none");
+  const engine = new TeachingEngine([0, 0, 0, 0, 0, -7, -7]);
+  await review.run(engine, settings(), () => { if (engine.log.length === 4) review.stop(); });
+  assert.equal(review.progress(DEFAULT_LIMITS), "part");
+
+  const again = newReview();
+  assert.equal(again.restore(kept(review)), true);
+  assert.equal(again.unread, 3);
+  assert.equal(again.elapsed, review.elapsed);
+  assert.equal(await again.run(engine, settings(), () => {}), true);
+  assert.deepEqual(engine.log.slice(0, 7).map(([number]) => number), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(again.progress(DEFAULT_LIMITS), "done");
+
+  const last = newReview();
+  last.restore(kept(again));
+  assert.equal(last.progress(DEFAULT_LIMITS), "done");
+  assert.deepEqual(last.owners, again.owners);
+  assert.deepEqual(last.judge(DEFAULT_LIMITS), again.judge(DEFAULT_LIMITS));
+});
+
+test("꺼내 둔 뒤에 더 읽어도 꺼낸 것은 달라지지 않는다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0]);
+  let saved = null;
+  await review.run(engine, settings(), () => { if (engine.log.length === 3) saved ??= review.save(); });
+  assert.equal(review.unread, 0);
+  assert.equal(saved.readings.filter(Boolean).length, 3);
+});
+
+test("모양이나 수가 다른 분석은 되살리지 않는다", async () => {
+  const review = newReview();
+  await review.run(new FakeEngine([0, 0, 0, 0, 0, 0, 0]), settings(), () => {});
+  const saved = kept(review);
+  for (const wrong of [null, undefined, { ...saved, version: 0 }, { ...saved, readings: saved.readings.slice(1) }]) {
+    const again = newReview();
+    assert.equal(again.restore(wrong), false);
+    assert.equal(again.started, false);
+  }
+});
+
+test("앞에서 쓰던 그래픽 칩을 계속 쓸 수 없으면 그렇다고 알리고, 버리기로 하면 처음부터 다시 읽는다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0]);
+  await review.run(engine, settings(), () => { if (engine.log.length === 3) review.stop(); });
+  const start = engine.start;
+  engine.start = async function (...args) {
+    await start.apply(this, args);
+    this.backend = "wasm";
+  };
+  await assert.rejects(review.run(engine, settings(), () => {}), EngineChanged);
+  assert.equal(review.unread, 4, "읽은 것은 아직 남아 있다");
+  review.reset();
+  assert.equal(await review.run(engine, settings(), () => {}), true);
+  assert.deepEqual([engine.log.length, review.backend], [3 + 7, "wasm"]);
+});
+
+test("CPU로 읽던 것은 그래픽 칩으로 이어서 읽는다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0]);
+  const start = engine.start;
+  engine.start = async function (...args) {
+    await start.apply(this, args);
+    if (this.starts === 1) this.backend = "wasm";
+  };
+  await review.run(engine, settings(), () => { if (engine.log.length === 3) review.stop(); });
+  assert.equal(await review.run(engine, settings(), () => {}), true);
+  assert.deepEqual([engine.log.length, review.backend], [7, "webgpu"]);
 });
