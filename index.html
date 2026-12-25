@@ -11,6 +11,16 @@
 </head>
 <body>
   <main>
+    <header>
+      <div>
+        <h1 id="players">bija</h1>
+        <p id="info"></p>
+      </div>
+      <button id="open" type="button">기보 열기</button>
+      <!-- 아이폰에서는 sgf, gib를 골라 받게 하면 파일이 흐리게 보일 수 있어 종류를 정하지 않는다 -->
+      <input id="file" type="file" hidden>
+    </header>
+
     <!-- 바둑판이 들어갈 자리. 줄과 돌은 app.js가 그린다 -->
     <svg id="board" role="img" aria-label="19줄 바둑판"></svg>
 
@@ -20,7 +30,20 @@
         <p id="captured"></p>
       </div>
       <button id="undo" type="button">한 수 무르기</button>
+      <button id="close" type="button" hidden>기보 닫기</button>
     </div>
+
+    <!-- 기보를 열었을 때만 보인다 -->
+    <div id="navigation" hidden>
+      <input id="slider" type="range" min="0" step="1" aria-label="몇 번째 수">
+      <div class="steps">
+        <button id="first" type="button">처음</button>
+        <button id="previous" type="button">이전</button>
+        <button id="next" type="button">다음</button>
+        <button id="last" type="button">끝</button>
+      </div>
+    </div>
+
     <p id="message" aria-live="polite"></p>
   </main>
   <script type="module" src="app.js"></script>

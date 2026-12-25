@@ -1,21 +1,23 @@
-import { BLACK, SIZE, WHITE, newPosition, playMove } from "./rules.js";
+import { BLACK, SIZE, WHITE, newPosition, opponent, playMove } from "./rules.js";
+import { KifuError, buildPositions, pointsText, readKifu } from "./kifu.js";
 
 // ───────── 1. 기억하기: 국면을 순서대로 쌓아 둔다 ─────────
 
-// positions[0]은 빈 판, positions[1]은 1수를 둔 뒤의 국면이다.
-// 무르기는 맨 뒤의 국면을 하나 빼는 것이다. 따낸 돌도 저절로 돌아온다.
-const positions = [newPosition()];
+// positions[0]은 처음 국면, positions[1]은 1수를 둔 뒤의 국면이다.
+let positions = [newPosition()];
+// 지금 보고 있는 국면이 몇 번째인지
+let index = 0;
+// 열어 둔 기보. null이면 직접 두어 보는 판이다.
+let kifu = null;
 
 function current() {
-  return positions[positions.length - 1];
-}
-
-function moveCount() {
-  return positions.length - 1;
+  return positions[index];
 }
 
 function nextColor() {
-  return moveCount() % 2 === 0 ? BLACK : WHITE;
+  const { lastMove } = current();
+  if (lastMove) return opponent(lastMove.color);
+  return kifu ? kifu.firstColor : BLACK;
 }
 
 // 둘 수 없는 이유를 사람의 말로 바꾼 것
@@ -37,6 +39,18 @@ const statusText = document.getElementById("status");
 const capturedText = document.getElementById("captured");
 const messageText = document.getElementById("message");
 const undoButton = document.getElementById("undo");
+const closeButton = document.getElementById("close");
+const playersText = document.getElementById("players");
+const infoText = document.getElementById("info");
+const fileInput = document.getElementById("file");
+const navigation = document.getElementById("navigation");
+const slider = document.getElementById("slider");
+const stepButtons = {
+  first: document.getElementById("first"),
+  previous: document.getElementById("previous"),
+  next: document.getElementById("next"),
+  last: document.getElementById("last"),
+};
 
 boardSvg.setAttribute("viewBox", `0 0 ${FULL} ${FULL}`);
 
@@ -97,7 +111,7 @@ function draw(preview = null) {
   }
 
   // 마지막에 둔 돌 표시
-  if (lastMove) {
+  if (lastMove && !lastMove.pass) {
     addCircle(lastMove.x, lastMove.y, 4.6, lastMove.color === BLACK ? "last-on-black" : "last-on-white");
   }
 
@@ -106,10 +120,49 @@ function draw(preview = null) {
     addCircle(preview.x, preview.y, STONE, (nextColor() === BLACK ? "black" : "white") + " preview");
   }
 
-  const turn = nextColor() === BLACK ? "흑" : "백";
-  statusText.textContent = `${moveCount()}수 · ${turn} 차례`;
+  drawText();
+}
+
+function drawText() {
+  const { captured, lastMove } = current();
+  const end = positions.length - 1;
+  const turn = colorName(nextColor());
+  const place = kifu ? `${index} / ${end}수` : `${index}수`;
+  const passed = lastMove?.pass ? ` · ${colorName(lastMove.color)} 한 수 쉼` : "";
+  statusText.textContent = kifu && index === end ? `${place} · 끝${passed}` : `${place} · ${turn} 차례${passed}`;
   capturedText.textContent = `따낸 돌: 흑 ${captured[BLACK]} · 백 ${captured[WHITE]}`;
-  undoButton.disabled = moveCount() === 0;
+
+  undoButton.hidden = Boolean(kifu);
+  undoButton.disabled = index === 0;
+  closeButton.hidden = !kifu;
+  navigation.hidden = !kifu;
+  slider.max = end;
+  slider.value = index;
+  stepButtons.first.disabled = stepButtons.previous.disabled = index === 0;
+  stepButtons.next.disabled = stepButtons.last.disabled = index === end;
+}
+
+function colorName(color) {
+  return color === BLACK ? "흑" : "백";
+}
+
+// 기보의 대국자와 덤, 규칙, 결과를 위쪽에 보여 준다.
+function drawHeader() {
+  if (!kifu) {
+    playersText.textContent = "bija";
+    infoText.textContent = "기보를 열거나 직접 두어 보세요.";
+    return;
+  }
+  const player = ({ name, rank }, color) => `${colorName(color)} ${[name, rank].filter(Boolean).join(" ") || "이름 없음"}`;
+  playersText.textContent = `${player(kifu.black, BLACK)}\n${player(kifu.white, WHITE)}`;
+  const rules = { korean: "한국룰", japanese: "일본룰", chinese: "중국룰" };
+  const blackSetup = kifu.setup.filter((stone) => stone.color === BLACK).length;
+  infoText.textContent = [
+    kifu.result,
+    blackSetup > 1 && kifu.firstColor === WHITE ? `${blackSetup}점 접바둑` : "",
+    kifu.komi === null ? "덤 정보 없음" : `덤 ${pointsText(kifu.komi)}`,
+    rules[kifu.rules] ?? kifu.rules,
+  ].filter(Boolean).join(" · ");
 }
 
 // ───────── 3. 움직이기: 누르면 돌을 놓는다 ─────────
@@ -128,7 +181,7 @@ function findPoint(event) {
 let activePointer = null;
 
 boardSvg.addEventListener("pointerdown", (event) => {
-  if (activePointer !== null || event.button !== 0) return;
+  if (kifu || activePointer !== null || event.button !== 0) return; // 기보를 볼 때는 두지 않는다
   activePointer = event.pointerId;
   boardSvg.setPointerCapture(event.pointerId);
   messageText.textContent = "";
@@ -146,8 +199,10 @@ boardSvg.addEventListener("pointerup", (event) => {
   const point = findPoint(event);
   if (point) {
     const result = playMove(current(), { ...point, color: nextColor() });
-    if (result.ok) positions.push(result.position);
-    else messageText.textContent = REASONS[result.reason];
+    if (result.ok) {
+      positions.push(result.position);
+      index++;
+    } else messageText.textContent = REASONS[result.reason];
   }
   draw();
 });
@@ -160,8 +215,56 @@ boardSvg.addEventListener("pointercancel", (event) => {
 
 undoButton.addEventListener("click", () => {
   positions.pop();
+  index--;
   messageText.textContent = "";
   draw();
 });
 
+// ───────── 4. 기보 열고 넘기기 ─────────
+
+function goTo(number) {
+  index = Math.max(0, Math.min(positions.length - 1, number));
+  draw();
+}
+
+document.getElementById("open").addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files[0];
+  fileInput.value = ""; // 같은 파일을 다시 골라도 열리게 한다
+  if (!file) return;
+  try {
+    const opened = readKifu(new Uint8Array(await file.arrayBuffer()));
+    const built = buildPositions(opened);
+    kifu = opened;
+    positions = built.positions;
+    index = 0;
+    messageText.textContent = built.problem
+      ? `${built.problem}번째 수를 둘 수 없어서 그 앞까지만 보여 드려요.`
+      : "";
+    drawHeader();
+    draw();
+  } catch (error) {
+    if (!(error instanceof KifuError)) console.error(error);
+    messageText.textContent = "기보를 열지 못했어요. "
+      + (error instanceof KifuError ? error.message : "파일을 다시 확인해 주세요.");
+  }
+});
+
+closeButton.addEventListener("click", () => {
+  kifu = null;
+  positions = [newPosition()];
+  index = 0;
+  messageText.textContent = "";
+  drawHeader();
+  draw();
+});
+
+slider.addEventListener("input", () => goTo(Number(slider.value)));
+stepButtons.first.addEventListener("click", () => goTo(0));
+stepButtons.previous.addEventListener("click", () => goTo(index - 1));
+stepButtons.next.addEventListener("click", () => goTo(index + 1));
+stepButtons.last.addEventListener("click", () => goTo(positions.length - 1));
+
+drawHeader();
 draw();

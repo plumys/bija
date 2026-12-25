@@ -13,7 +13,7 @@ export function opponent(color) {
 //   board    19 x 19 숫자표. board[y][x]
 //   captured 각 색이 따낸 돌 수. captured[BLACK]은 흑이 따낸 백돌 수
 //   ko       패 때문에 바로 둘 수 없는 자리와 그 색. 없으면 null
-//   lastMove 마지막에 둔 수. 없으면 null
+//   lastMove 마지막에 둔 수. 없으면 null. 한 수 쉬었으면 { pass: true, color }
 export function newPosition() {
   return {
     board: Array.from({ length: SIZE }, () => new Array(SIZE).fill(EMPTY)),
@@ -99,4 +99,9 @@ export function playMove(position, { x, y, color }) {
       lastMove: { x, y, color },
     },
   };
+}
+
+// 한 수 쉰다. 돌은 그대로이고, 패로 막혀 있던 자리가 풀린다.
+export function passMove(position, color) {
+  return { ...position, ko: null, lastMove: { pass: true, color } };
 }
