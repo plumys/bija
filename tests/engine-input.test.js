@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { BLACK, WHITE, newPosition, playMove } from "../rules.js";
 import { engineInput, gameRules } from "../engine-input.js";
-import { NETWORKS, readPoint } from "../engine.js";
+import { NETWORKS } from "../engine.js";
 
 const kifu = (changes) => ({ komi: null, rules: null, setup: [], firstColor: BLACK, ...changes });
 const play = (moves) => moves.reduce((position, [x, y, color]) => playMove(position, { x, y, color }).position, newPosition());
@@ -47,12 +47,6 @@ test("패로 바로 둘 수 없는 자리를 알려 준다", () => {
   ]);
   assert.deepEqual(position.ko, { x: 2, y: 1, color: BLACK });
   assert.equal(engineInput(position, BLACK, korean).koPoint, 1 * 19 + 2);
-});
-
-test("엔진이 부르는 자리 이름을 읽는다", () => {
-  assert.deepEqual(readPoint("A19"), { x: 0, y: 0 });
-  assert.deepEqual(readPoint("J1"), { x: 8, y: 18 }); // I는 쓰지 않는다
-  assert.deepEqual(readPoint("pass"), { pass: true });
 });
 
 test("신경망 파일의 크기가 적어 둔 값과 같다", () => {

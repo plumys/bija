@@ -1,10 +1,11 @@
 // 바둑 엔진(katago-web)과 이야기하는 부분.
-// 신경망을 내려받아 준비하고, 국면을 읽어 달라고 부탁하고, 답을 우리 모양으로 바꾼다.
+// 신경망을 내려받아 준비하고, 국면을 읽어 달라고 부탁한다.
 
 import { KataGoEngineClient } from "./engine/client.js";
 import { engineInput } from "./engine-input.js";
+import { toReading } from "./engine-output.js";
 import { QUICK } from "./judge.js";
-import { BLACK, SIZE, newPosition } from "./rules.js";
+import { BLACK, newPosition } from "./rules.js";
 
 // 고를 수 있는 신경망. size는 내려받는 크기(바이트)
 export const NETWORKS = {
@@ -98,12 +99,6 @@ async function hasGraphicsChip() {
 function whenVisible() {
   if (!document.hidden) return Promise.resolve();
   return new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
-}
-
-// "C4" 같은 이름을 { x, y }로 바꾼다. 가로는 I를 빼고 A~T, 세로는 아래부터 1~19
-export function readPoint(name) {
-  if (name === "pass") return { pass: true };
-  return { x: "ABCDEFGHJKLMNOPQRST".indexOf(name[0]), y: SIZE - Number(name.slice(1)) };
 }
 
 export class Engine {
@@ -207,7 +202,7 @@ export class Engine {
         // 0보다 크면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다
         reportDuringSearchEveryMs: TIME_LIMIT,
       }));
-      return toReading(answer);
+      return toReading(answer, color);
     } catch (error) {
       if (error?.canceled || this.leaves > leaves) throw new EngineLost();
       throw error;
@@ -234,22 +229,4 @@ export class Engine {
     this.client?.dispose();
     this.client = null;
   }
-}
-
-function toReading(result) {
-  return {
-    lead: result.rootScoreLead,
-    winRate: result.rootWinRate,
-    visits: result.rootVisits,
-    candidates: result.moves
-      .filter((move) => move.visits > 0)
-      .map((move) => ({
-        ...(move.x < 0 ? { pass: true } : { x: move.x, y: move.y }),
-        lead: move.scoreLead,
-        winRate: move.winRate,
-        visits: move.visits,
-        prior: move.prior,
-        line: move.pv.map(readPoint),
-      })),
-  };
 }
