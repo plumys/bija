@@ -5,8 +5,11 @@
 //   2. 확인     악수와 좋은 수로 보이는 수를 골라 앞뒤 국면을 깊이 읽는다.
 //               짧게 읽으면 엔진도 착각할 수 있어서, 악수라고 말하기 전에 다시 보는 것이다
 //   3. 참고도   악수마다 두 참고도의 끝에서 누구 땅이 될지 읽어 둔다. 견주어 보면 왜 손해였는지 알 수 있다
+//
+// 국면을 읽을 때마다 누구 땅이 될지도 함께 적어 둔다. 그래서 분석한 기보는 어느 장면이든 바로 계가할 수 있다.
 
 import { opponent } from "./rules.js";
+import { toLand } from "./count.js";
 import { gameRules } from "./engine-input.js";
 import { DEEP, QUICK, judgeAll } from "./judge.js";
 import { EngineLost } from "./engine.js";
@@ -41,6 +44,9 @@ export class Review {
     this.rules = gameRules(kifu);
     // readings[n]은 n수까지 둔 국면을 읽은 결과. 아직 안 읽었으면 null
     this.readings = positions.map(() => null);
+    // lands[n]은 그 국면의 계가에 쓸 것. count.js의 toLand. 아직 안 읽었으면 null
+    this.lands = positions.map(() => null);
+    this.wish = null; // 지금 계가하고 있는 국면의 번호. 분석하다가도 이 국면의 땅부터 읽는다. 없으면 null
     // 악수의 번호 → 두 참고도의 끝에서 누구 땅이 될지. reasons.js의 owners
     this.owners = new Map();
   }
@@ -57,6 +63,14 @@ export class Review {
 
   judge(limits) {
     return judgeAll(this.moves, this.readings, limits);
+  }
+
+  // number수까지 둔 국면의 계가에 쓸 것. 아직 읽지 않았으면 null
+  // 집 차이와 승률은 그래프에 나오는 것과 같은 값을 쓴다. 땅만 읽고 분석은 하지 않은 국면이면 땅을 읽을 때 본 값을 쓴다.
+  landAt(number) {
+    const land = this.lands[number];
+    const reading = this.readings[number];
+    return land && reading ? { ...land, lead: reading.lead, winRate: reading.winRate } : land;
   }
 
   // 아직 한 번도 읽지 않은 국면 수
@@ -188,6 +202,7 @@ export class Review {
   // 읽은 것을 모두 버린다. 다음에 run을 부르면 처음부터 읽는다.
   reset() {
     this.readings.fill(null);
+    this.lands.fill(null);
     this.owners.clear();
     this.times = { quick: [], deep: [] };
     this.elapsed = 0;
@@ -196,19 +211,31 @@ export class Review {
 
   async readAll(job, settings, change, isMine) {
     while (isMine()) {
+      const { wish } = this;
+      const wished = wish !== null && !this.lands[wish];
       const task = this.nextTask(settings.limits);
-      if (!task) return;
-      change(task.phase);
+      if (!task && !wished) return;
+      if (task) change(task.phase);
       if (!isMine()) return; // 화면을 바꾸는 사이에 멈추기를 눌렀다
-      if (task.phase === "study") await this.readStudy(job, task.number, isMine);
+      if (wished) await this.readLand(job, wish, isMine);
+      else if (task.phase === "study") await this.readStudy(job, task.number, isMine);
       else await this.readPosition(job, task.number, task.phase === "check", isMine);
       if (isMine()) job.lost = 0;
     }
   }
 
   async readPosition(job, number, deep, isMine) {
-    const reading = await this.ask(job, isMine, this.positions[number], this.colorAt(number), deep ? DEEP : QUICK);
-    if (reading) this.readings[number] = { ...reading, deep };
+    const answer = await this.ask(job, isMine, this.positions[number], this.colorAt(number), deep ? DEEP : QUICK, { owners: true });
+    if (!answer) return;
+    const { owners, ...reading } = answer;
+    this.readings[number] = { ...reading, deep };
+    this.lands[number] = toLand(answer);
+  }
+
+  // 순서를 건너뛰어 계가할 땅만 먼저 읽는다. 분석은 차례가 오면 따로 한다.
+  async readLand(job, number, isMine) {
+    const answer = await this.ask(job, isMine, this.positions[number], this.colorAt(number), QUICK, { owners: true });
+    if (answer) this.lands[number] = toLand(answer);
   }
 
   // 악수 하나의 두 참고도를 끝까지 두어 본 국면에서 누구 땅이 될지 읽는다
@@ -240,18 +267,19 @@ export class Review {
   // 지금까지 읽은 것을 보관할 모양으로 꺼낸다. 아직 읽은 것이 없으면 null
   save() {
     if (!this.started) return null;
-    const { wanted, network, backend, elapsed, times, readings, owners } = this;
+    const { wanted, network, backend, elapsed, times, readings, lands, owners } = this;
     return {
       version: VERSION, wanted, network, backend, elapsed,
-      times: { quick: [...times.quick], deep: [...times.deep] }, readings: [...readings], owners: new Map(owners),
+      times: { quick: [...times.quick], deep: [...times.deep] }, readings: [...readings], lands: [...lands], owners: new Map(owners),
     };
   }
 
   // save로 꺼내 둔 것을 되살린다. 되살렸으면 true, 쓸 수 없는 것이면 false
   restore(saved) {
     if (saved?.version !== VERSION || saved.readings.length !== this.readings.length) return false;
-    const { wanted, network, backend, elapsed, times, readings, owners } = saved;
-    Object.assign(this, { wanted, network, backend, elapsed, times, readings, owners });
+    // 계가가 생기기 전에 보관한 것에는 lands가 없다. 그 땅은 계가할 때 읽는다(count-reader.js)
+    const { wanted, network, backend, elapsed, times, readings, lands = this.lands, owners } = saved;
+    Object.assign(this, { wanted, network, backend, elapsed, times, readings, lands, owners });
     return true;
   }
 

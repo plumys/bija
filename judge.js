@@ -30,6 +30,9 @@ const GOOD = { loss: 0.5, prior: 0.9 };
 // 둔 사람 쪽에서 본 값으로 바꾼다.
 const fromSide = (color, lead) => (color === BLACK ? lead : -lead);
 
+// 승률을 화면에 적을 정수로 바꾼다. 아무리 기울어도 0%나 100%라고는 하지 않는다.
+export const percent = (rate) => Math.max(1, Math.min(99, Math.round(rate * 100)));
+
 export function samePoint(a, b) {
   return a.pass || b.pass ? Boolean(a.pass && b.pass) : a.x === b.x && a.y === b.y;
 }

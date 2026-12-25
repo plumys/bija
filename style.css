@@ -53,6 +53,7 @@ body {
 main {
   --gap: 10px;
   --verdict: 46px; /* 바둑판 아래 판정이 들어갈 자리의 높이 */
+  --graph: clamp(112px, 16svh, 128px); /* 그래프의 높이. 폰에서는 넘기는 단추까지 한 화면에 들어오게 조금 낮춘다 */
   --board: min(100%, 640px, max(260px, calc(100svh - 250px)));
   min-height: 100dvh;
   /* 노치와 아래쪽 홈 막대를 피해서 배치 */
@@ -125,9 +126,23 @@ header button { padding: 0 14px; }
   white-space: pre-line; /* 흑과 백의 이름을 한 줄씩 */
 }
 
-#info {
+.about {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#info {
   margin: 0;
+  font-size: 15px;
+}
+
+#close {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 12px;
   font-size: 15px;
 }
 
@@ -190,6 +205,7 @@ header button { padding: 0 14px; }
 }
 
 #controls button { flex-shrink: 0; }
+#count-toggle { min-width: 98px; padding: 0 10px; } /* 바로 위의 참고도 단추와 너비를 맞춘다 */
 
 #status {
   margin: 0;
@@ -322,7 +338,8 @@ button:disabled { opacity: 0.4; }
 
 /* ───────── 분석 ───────── */
 
-#report {
+/* 알림 상자: 제목과 단추, 그 아래에 진행 막대와 설명 */
+.notice {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -330,16 +347,15 @@ button:disabled { opacity: 0.4; }
   padding-bottom: 2px;
 }
 
-#report p { margin: 0; line-height: 1.4; }
-#report-title { font-size: 17px; }
+.notice p { margin: 0; font-size: 17px; line-height: 1.4; }
 
-#report-detail {
+.notice p:last-child {
   grid-column: 1 / -1;
   color: var(--soft-text);
   font-size: 15px;
 }
 
-#report-detail:empty { display: none; }
+.notice p:empty { display: none; }
 
 progress {
   grid-column: 1 / -1;
@@ -426,6 +442,64 @@ progress::-moz-progress-bar { background: var(--accent); }
   font-size: 15px;
 }
 
+/* ───────── 계가 ───────── */
+
+#count { display: none; }
+
+.counting #count {
+  display: grid;
+  align-items: center;
+  min-height: var(--graph);
+}
+
+/* 폰에서는 그래프가 있던 자리에 나온다. 높이가 같아서 켜고 꺼도 단추가 움직이지 않고, 바둑판부터 단추까지 한 화면에 들어온다 */
+@media (max-height: 599px), (orientation: portrait) and (max-height: 999px) {
+  .counting :is(#slider, #graph, #report.idle) { display: none; }
+}
+
+#count-result {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  font-size: clamp(13px, 3.5vw, 14px); /* 좁은 폰에서도 한 줄에 두 개씩 들어가게 */
+  white-space: nowrap;
+}
+
+#count-result.fading { opacity: 0.4; }
+
+#count p { margin: 0; font-size: 17px; }
+#count strong { font-size: 24px; line-height: 1.2; }
+
+#count ul {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#count li .mark { margin-right: 4px; vertical-align: -3px; }
+
+#count-rate {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 승률 막대. 흑은 검게, 백은 희게. 나무색 테두리가 있어 어두운 화면에서도 검은 쪽이 보인다 */
+.bar {
+  height: 14px;
+  border: 2px solid var(--wood);
+  border-radius: 7px;
+  overflow: hidden;
+  background: #fafaf7;
+}
+
+.bar > span { display: block; height: 100%; background: #17191a; }
+
 /* ───────── 설정 창 ───────── */
 
 dialog {
@@ -478,6 +552,7 @@ fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6
 /* ───────── 그림의 부분들 ───────── */
 
 /* 바둑판 */
+.wood { fill: var(--wood); }
 .line { stroke: var(--line); stroke-width: 0.8; }
 .star { fill: var(--line); }
 .black { fill: #17191a; }
@@ -509,7 +584,7 @@ fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6
 #graph {
   display: block;
   width: 100%;
-  height: clamp(112px, 16svh, 128px); /* 폰에서는 넘기는 단추까지 한 화면에 들어오게 조금 낮춘다 */
+  height: var(--graph);
   cursor: pointer;
   /* 옆으로 끌면 수를 넘기고, 위아래로 끌면 화면을 넘긴다 */
   touch-action: pan-y;

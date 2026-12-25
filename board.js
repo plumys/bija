@@ -1,7 +1,7 @@
 // 바둑판 그리기. 국면 하나를 받아 숫자표를 그림으로 바꾼다.
 
 import { BLACK, EMPTY, SIZE, WHITE, opponent } from "./rules.js";
-import { addMark, addShape } from "./svg.js";
+import { LAND, addMark, addShape, addSquare } from "./svg.js";
 
 const CELL = 20;      // 줄과 줄 사이 간격
 const MARGIN = 13;    // 바둑판 가장자리 여백
@@ -15,12 +15,13 @@ const stoneName = (color) => (color === BLACK ? "black" : "white");
 
 // grade:   마지막 수의 등급. 판정이 없으면 null
 // preview: 손가락으로 누르고 있는 자리 { x, y, color, allowed }. 없으면 null
+// land:    계가할 때만. 네모를 그릴 자리들 [{ x, y, color, sure }]. count.js의 marks
 // diagram: 참고도일 때만. 없으면 null
 //   numbers   번호를 매길 수들 [{ x, y, color }]. 앞에서부터 1, 2, 3
 //   real      실전에서 둔 수 { x, y, pass, grade }. 그 돌이 있으면 등급을, 자리가 비어 있으면 ×를 그린다
 //   triangles 설명에서 △라고 부르는 돌들 [{ x, y, color }]. 따낸 뒤에는 있던 자리에 그린다
 //   squares   누구 땅이 될지 알려 줄 자리들 [{ x, y, color }]
-export function drawBoard(svg, position, { grade = null, preview = null, diagram = null } = {}) {
+export function drawBoard(svg, position, { grade = null, preview = null, land = [], diagram = null } = {}) {
   const { board, lastMove } = position;
   const start = toPosition(0);
   const end = toPosition(SIZE - 1);
@@ -57,11 +58,18 @@ export function drawBoard(svg, position, { grade = null, preview = null, diagram
     }
   }
 
+  // 누구 집이 될지. 돌 위에 있으면 그 돌은 죽은 돌이다
+  for (const { x, y, color, sure } of land) {
+    addSquare(svg, stoneName(color), toPosition(x), toPosition(y), sure ? LAND.sure : LAND.maybe);
+  }
+
   if (diagram) drawDiagram(svg, board, diagram);
   // 마지막에 둔 돌 표시. 판정이 있으면 등급 표시를, 없으면 동그라미를 그린다.
   else if (lastMove && !lastMove.pass) {
-    if (grade) addMark(svg, grade, toPosition(lastMove.x), toPosition(lastMove.y));
-    else addCircle(lastMove.x, lastMove.y, 4.6, `last-on-${stoneName(lastMove.color)}`);
+    const { x, y, color } = lastMove;
+    const square = land.find((mark) => mark.x === x && mark.y === y && mark.sure); // 큰 네모에 덮였으면 네모 위에 그린다
+    if (grade) addMark(svg, grade, toPosition(x), toPosition(y));
+    else addCircle(x, y, 4.6, `last-on-${stoneName(square ? square.color : color)}`);
   }
 
   // 놓일 돌 미리 보기. 둘 수 없는 자리에는 보여 주지 않는다.
@@ -90,8 +98,7 @@ function drawDiagram(svg, board, { numbers, real, triangles, squares }) {
   }
 
   for (const { x, y, color } of squares.filter((square) => !used.has(nameOf(square)))) {
-    const size = 7;
-    addShape(svg, "rect", { x: toPosition(x) - size / 2, y: toPosition(y) - size / 2, width: size, height: size, class: `square-${stoneName(color)}` });
+    addSquare(svg, stoneName(color), toPosition(x), toPosition(y), 7);
   }
 
   if (real.pass || latest.has(nameOf(real))) return;

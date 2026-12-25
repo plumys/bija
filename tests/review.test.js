@@ -20,6 +20,7 @@ function newReview() {
 }
 
 // 국면마다 정해 둔 집 차이를 답하는 가짜 엔진. leads[n]은 [짧게 읽은 값, 깊이 읽은 값]
+// 땅은 어느 국면을 몇 번 읽은 것인지 알아볼 수 있게 첫 두 자리에 번호와 횟수를 백분의 일로 적는다
 class FakeEngine {
   network = null;
   open = false;
@@ -39,7 +40,8 @@ class FakeEngine {
     if (!this.open || this.fail(number, this)) throw new EngineLost();
     this.log.push([number, visits, color]);
     const lead = [this.leads[number]].flat();
-    return { lead: visits === DEEP ? lead.at(-1) : lead[0], winRate: 0.5, visits, candidates: [] };
+    const owners = Float32Array.from({ length: 361 }, (_, i) => [number / 100, visits / 100][i] ?? 0);
+    return { lead: visits === DEEP ? lead.at(-1) : lead[0], winRate: 0.5, visits, candidates: [], owners };
   }
   close() { this.open = false; }
 }
@@ -199,7 +201,7 @@ test("고른 신경망이 안 되어 작은 것으로 시작했으면, 이어서
 class TeachingEngine extends FakeEngine {
   ends = []; // 참고도의 끝을 읽은 기록
   async read(position, color, rules, visits, options) {
-    if (options?.owners) {
+    if (!positions.includes(position)) {
       if (!this.open || this.fail("end", this)) throw new EngineLost();
       this.ends.push({ position, color, visits });
       return { owners: [this.ends.length] };
@@ -263,6 +265,51 @@ test("기준을 낮추면 새로 악수가 된 수의 참고도만 더 준비하
   assert.deepEqual([...review.owners.keys()], [5]);
   await review.run(engine, { ...options, network: "strong" }, () => {});
   assert.deepEqual(review.owners.get(5), { better: [3], worse: [4] });
+});
+
+// 가짜 엔진이 땅에 적어 둔 [국면의 번호, 읽은 횟수]
+const landMark = (land) => land && [...land.owners.slice(0, 2)];
+
+test("국면을 읽을 때마다 땅도 적어 두고, 집 차이는 분석에서 읽은 것을 쓴다", async () => {
+  const review = newReview();
+  assert.equal(review.landAt(0), null);
+  await review.run(new FakeEngine([0, 0, 0, 0, 0, [-7, -6], -6]), settings(), () => {});
+  assert.deepEqual(review.lands.map(landMark), [[0, QUICK], [1, QUICK], [2, QUICK], [3, QUICK], [4, DEEP], [5, DEEP], [6, QUICK]]);
+  assert.equal(review.landAt(5).lead, -6);
+  assert.equal("owners" in review.readings[5], false, "땅은 한 곳에만 적는다");
+});
+
+test("분석하다가도 계가하는 국면의 땅부터 읽는다. 분석은 하던 순서대로 이어 간다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([1, 1, 1, 1, 1, 1, 1]);
+  const phases = [];
+  await review.run(engine, settings(), () => {
+    phases.push(review.phase);
+    if (engine.log.length === 1) review.wish = 5; // 1을 읽는 동안 5수로 넘어가 계가를 켰다
+    if (engine.log.length === 3) {
+      assert.deepEqual([landMark(review.landAt(5)), review.landAt(5).lead], [[5, QUICK], 1]);
+      assert.equal(review.unread, 5, "분석에서는 아직 읽지 않은 국면이다");
+    }
+  });
+  assert.deepEqual(engine.log.map(([number]) => number), [0, 1, 5, 2, 3, 4, 5, 6]);
+  assert.deepEqual([...new Set(phases)], ["prepare", "download", "scan", null]);
+  assert.ok(review.isFinished(DEFAULT_LIMITS));
+});
+
+test("땅이 없는 예전 분석도 되살린다. 분석은 다 한 것으로 본다", async () => {
+  const review = newReview();
+  await review.run(new FakeEngine([0, 0, 0, 0, 0, 0, 0]), settings(), () => {});
+  const { lands, ...old } = kept(review);
+  assert.equal(lands.length, 7);
+  const again = newReview();
+  assert.equal(again.restore(old), true);
+  assert.equal(again.progress(DEFAULT_LIMITS), "done");
+  assert.equal(again.landAt(3), null);
+  // 계가하면서 읽은 땅은 함께 보관된다
+  again.lands[3] = review.lands[3];
+  const last = newReview();
+  last.restore(kept(again));
+  assert.deepEqual(last.lands.map(landMark), [null, null, null, [3, QUICK], null, null, null]);
 });
 
 test("남은 시간은 읽는 속도를 안 뒤부터 알려 준다", () => {

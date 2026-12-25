@@ -2,9 +2,9 @@
 
 import { BLACK, WHITE } from "./rules.js";
 import { pointsText } from "./kifu.js";
-import { GRADES } from "./judge.js";
-import { DownloadError, Engine, EngineLost, NETWORKS, isDownloaded, removeNetworks } from "./engine.js";
-import { EngineChanged, Review } from "./review.js";
+import { GRADES, percent } from "./judge.js";
+import { Engine, isDownloaded, removeNetworks } from "./engine.js";
+import { Review } from "./review.js";
 import { Graph } from "./graph.js";
 import { keepAwake } from "./awake.js";
 import { loadSettings } from "./settings.js";
@@ -13,10 +13,11 @@ import { setUpSettings } from "./settings-dialog.js";
 import { markIcon } from "./svg.js";
 import { canStudy } from "./variation.js";
 import { makeLesson } from "./lesson.js";
+import { countAt, drawCount, setUpCount, stopReading, switchCount } from "./count-panel.js";
+import { describeDownload, describeProblem, fillNotice, megabytes } from "./notice.js";
 
 const element = (id) => document.getElementById(id);
 const colorName = (color) => (color === BLACK ? "흑" : "백");
-const megabytes = (network) => `${Math.round(NETWORKS[network].size / 1e6)}MB`;
 
 // ───────── 1. 기억하기 ─────────
 
@@ -25,7 +26,7 @@ const settings = loadSettings();
 let review = null;       // 열어 둔 기보의 분석. 기보가 없으면 null
 let judged = new Map();  // 수의 번호 → 판정
 let index = 0;           // 지금 보고 있는 국면
-let problem = null;      // 분석을 못 하게 된 까닭. describeProblem의 설명
+let problem = null;      // 분석을 못 하게 된 까닭. notice.js의 describeProblem
 let saved = null;        // 고른 신경망이 이 기기에 있는지. 아직 모르면 null
 
 // 분석을 이 기기에 보관하는 일
@@ -59,6 +60,7 @@ export function openReview(kifu, positions, analysis) {
 }
 
 export function closeReview() {
+  switchCount(false);
   review?.stop();
   keepReview();
   review = null;
@@ -99,12 +101,16 @@ export function lessonAt(number) {
   });
 }
 
+// number번째 수까지 둔 국면을 계가한 결과. count-panel.js의 countAt. 계가하고 있지 않거나 아직 읽지 않았으면 null
+export const territoryAt = (number) => countAt(review, number);
+
 // number번째 수까지 둔 국면의 형세. 아직 읽지 않았으면 ""
+// 계가하고 있을 때는 숫자판에 적힌 흑과 백의 차이와 꼭 맞게 적는다.
 export function situationAt(number) {
-  const reading = review?.readings[number];
-  if (!reading) return "";
-  if (Math.abs(reading.lead) < 0.5) return "팽팽한 형세";
-  return `${colorName(reading.lead > 0 ? BLACK : WHITE)} ${Math.abs(reading.lead).toFixed(1)}집 앞섬`;
+  const { lead } = territoryAt(number) ?? review?.readings[number] ?? {};
+  if (lead === undefined) return "";
+  if (Math.abs(lead) < 0.5) return "팽팽한 형세";
+  return `${colorName(lead > 0 ? BLACK : WHITE)} ${Math.abs(lead).toFixed(1)}집 앞섬`;
 }
 
 function lossText({ loss, checked }) {
@@ -113,7 +119,6 @@ function lossText({ loss, checked }) {
 }
 
 function ratesText({ before, after }) {
-  const percent = (rate) => Math.max(1, Math.min(99, Math.round(rate * 100)));
   return `${percent(before)}%\u00a0→\u00a0${percent(after)}%`; // \u00a0은 줄이 바뀌지 않는 빈칸
 }
 
@@ -123,6 +128,7 @@ async function analyze() {
   const mine = review;
   if (problem?.startOver) mine.reset();
   problem = null;
+  stopReading(); // 계가하느라 켜 둔 엔진이 있으면 끈다
   keepAwake(true);
   keptAt = Date.now();
   try {
@@ -157,21 +163,6 @@ export async function keepReview() {
   kept = done;
   if (!done) changed = true; // 다음 기회에 다시 해 본다
   redrawSoon();
-}
-
-// 무엇이 문제이고(detail) 어떤 단추(button)를 보여 줄지. startOver면 단추를 눌렀을 때 읽은 것을 버리고 처음부터 한다.
-function describeProblem(error) {
-  const button = "다시 시도";
-  if (error instanceof DownloadError) return { detail: error.message, button };
-  if (error instanceof EngineChanged) {
-    return {
-      detail: "앞에서 읽던 방식으로 엔진을 켤 수 없어서 이어 가지 못해요. 이 페이지를 새로 고쳐 보고, 그래도 같으면 처음부터 다시 읽어 주세요.",
-      button: "처음부터 다시",
-      startOver: true,
-    };
-  }
-  if (error instanceof EngineLost) return { detail: "엔진이 자꾸 멈춰요. 다시 시도해도 같으면 이 페이지를 새로 고쳐 주세요.", button };
-  return { detail: `엔진을 켜지 못했어요. (${error.message})`, button };
 }
 
 async function checkSaved() {
@@ -213,6 +204,7 @@ export function drawPanel(number) {
   set(!started, "graph", "previous-bad", "next-bad", "found");
   set(!review, "report");
   if (review) drawReport();
+  drawCount(review, number);
   if (!started) return;
 
   const mine = [...judged.values()].filter((item) => item.grade && (side === null || item.move.color === side));
@@ -227,16 +219,13 @@ export function drawPanel(number) {
 function drawReport() {
   const report = describeReport();
   element("report").hidden = !report;
+  element("report").classList.toggle("idle", !review.running && !problem); // 급한 소식이 없으면 계가할 때 감춘다(style.css)
   element("summary").hidden = Boolean(report);
   if (!report) {
     element("summary").textContent = summaryText();
     return;
   }
-  element("report-title").textContent = report.title;
-  element("report-detail").textContent = report.detail ?? "";
-  element("progress").hidden = report.ratio === undefined;
-  element("progress").value = report.ratio ?? 0;
-  element("analyze").textContent = report.button;
+  fillNotice(element("report"), report);
   element("analyze").classList.toggle("primary", !review.running);
 }
 
@@ -249,10 +238,7 @@ function describeReport() {
   if (review.running) {
     const button = "멈추기";
     const detail = [leftText(review.secondsLeft(settings.limits)), "끝날 때까지 이 화면을 켜 두세요."].filter(Boolean).join(" · ");
-    if (review.phase === "download") {
-      const ratio = review.downloaded;
-      return { title: `신경망을 내려받는 중 · ${Math.round(ratio * 100)}%`, detail: "처음 한 번만 받으면 돼요.", ratio, button };
-    }
+    if (review.phase === "download") return { ...describeDownload(review.downloaded), button };
     if (review.phase === "scan") return { title: `수를 훑는 중 · ${now} / ${total}`, detail, ratio: now / total, button };
     if (review.phase === "check") {
       const checked = review.readings.filter((reading) => reading.deep).length;
@@ -376,6 +362,17 @@ function jumpTo(event) {
 
 export function setUpPanel(callbacks) {
   ({ goTo, redraw, showBoard, clearLibrary } = callbacks);
+
+  setUpCount({
+    engine,
+    settings,
+    redraw: redrawSoon,
+    onRead() {
+      if (saved === false) checkSaved(); // 방금 신경망을 내려받았다
+      if (review.started) changed = true; // 분석한 기보면 새로 읽은 땅도 함께 보관한다
+      if (Date.now() - keptAt >= KEEP_EVERY) keepReview();
+    },
+  });
 
   // 다른 앱으로 나가면 브라우저가 이 페이지를 닫아 버리기도 하므로, 나갈 때도 보관한다
   document.addEventListener("visibilitychange", () => {

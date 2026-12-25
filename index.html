@@ -19,7 +19,10 @@
       <h1 id="players">bija</h1>
       <button id="open" type="button">기보 열기</button>
       <button id="open-settings" type="button">설정</button>
-      <p id="info"></p>
+      <div class="about">
+        <p id="info"></p>
+        <button id="close" type="button" hidden>기보 닫기</button>
+      </div>
       <!-- 아이폰에서는 sgf, gib를 골라 받게 하면 파일이 흐리게 보일 수 있어 종류를 정하지 않는다 -->
       <input id="file" type="file" hidden>
     </header>
@@ -53,22 +56,22 @@
         </div>
       </section>
 
-      <!-- 분석의 진행 상황. 할 일이 있을 때만 보인다. 내용은 panel.js가 채운다 -->
-      <section id="report" aria-label="분석" hidden>
-        <p id="report-title"></p>
-        <button id="analyze" type="button"></button>
-        <progress id="progress" max="1" hidden></progress>
-        <p id="report-detail"></p>
-      </section>
-
       <div id="controls">
         <div>
           <p id="status"></p>
           <p id="captured"></p>
         </div>
         <button id="undo" type="button">한 수 무르기</button>
-        <button id="close" type="button" hidden>기보 닫기</button>
+        <button id="count-toggle" type="button" hidden></button>
       </div>
+
+      <!-- 분석의 진행 상황. 할 일이 있을 때만 보인다. 내용은 panel.js가 채운다 -->
+      <section id="report" class="notice" aria-label="분석" hidden>
+        <p id="report-title"></p>
+        <button id="analyze" type="button"></button>
+        <progress id="progress" max="1" hidden></progress>
+        <p id="report-detail"></p>
+      </section>
 
       <!-- 이 기기에 보관해 둔 기보들. 기보를 열면 감춘다. 줄은 recent.js가 game-row를 본떠 만든다 -->
       <section id="recent" aria-labelledby="recent-title" hidden>
@@ -85,6 +88,24 @@
       <!-- 기보를 열었을 때만 보인다. 분석을 시작하면 슬라이더 대신 형세 그래프가,
            처음과 끝 대신 이전 악수와 다음 악수가 나온다 -->
       <div id="navigation" hidden>
+        <!-- 계가. 켜면 보인다. 폰에서는 슬라이더나 그래프의 자리를 대신 쓴다. 내용은 count-panel.js가 채운다 -->
+        <section id="count" aria-label="계가">
+          <div id="count-result">
+            <div id="count-black"><p>흑 <strong></strong></p><ul></ul></div>
+            <div id="count-white"><p>백 <strong></strong></p><ul></ul></div>
+            <div id="count-rate">
+              <span>승률 <span id="rate-black"></span></span>
+              <span class="bar"><span id="rate-bar"></span></span>
+              <span id="rate-white"></span>
+            </div>
+          </div>
+          <div id="count-notice" class="notice">
+            <p></p>
+            <button id="count-go" class="primary" type="button"></button>
+            <progress max="1" hidden></progress>
+            <p></p>
+          </div>
+        </section>
         <input id="slider" type="range" min="0" step="1" aria-label="몇 번째 수">
         <svg id="graph" role="img" aria-label="형세 그래프. 가로는 수순, 세로는 집 차이" hidden></svg>
         <div class="steps">

@@ -7,6 +7,7 @@ const NAMES = { [EMPTY]: null, [BLACK]: "black", [WHITE]: "white" };
 // 기보에서 규칙과 덤을 정한다. 적혀 있지 않으면 흔히 쓰는 값으로 짐작한다.
 //   rules   "korean" | "japanese" | "chinese"
 //   komi    엔진에 넘길 덤
+//   given   사람이 말하는 덤. 중국룰 접바둑에서만 komi와 다르다
 //   guessed 덤이 기보에 없어서 짐작했으면 true
 export function gameRules(kifu) {
   const known = ["korean", "japanese", "chinese"].includes(kifu.rules);
@@ -17,10 +18,10 @@ export function gameRules(kifu) {
   const handicap = kifu.setup.filter((stone) => stone.color === BLACK).length;
   const isHandicap = handicap >= 2 && kifu.firstColor === WHITE;
   const guessed = kifu.komi === null;
-  let komi = kifu.komi ?? (isHandicap ? 0.5 : rules === "chinese" ? 7.5 : 6.5);
+  const given = kifu.komi ?? (isHandicap ? 0.5 : rules === "chinese" ? 7.5 : 6.5);
   // 중국룰은 접바둑에서 놓은 돌 수만큼 백에게 돌려준다
-  if (rules === "chinese" && isHandicap) komi += handicap;
-  return { rules, komi, guessed };
+  const komi = rules === "chinese" && isHandicap ? given + handicap : given;
+  return { rules, komi, given, guessed };
 }
 
 // position: rules.js의 국면, color: 다음에 둘 색

@@ -17,6 +17,10 @@ const STORAGE = "bija-networks"; // 내려받은 신경망을 넣어 두는 보�
 const TIME_LIMIT = 30000;        // 한 국면은 길어도 30초까지만 읽는다
 const RETURN_LIMIT = 10000;      // 다른 앱에서 돌아온 뒤 10초 안에 답이 없으면 다시 시작한다
 
+// 읽는 도중에 보고하는 사이의 시간(밀리초). 정해 두면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다.
+// 보고는 쓰지 않으므로 끝없이 길게 해 둔다. 땅까지 읽을 때 도중에 보고하면 katago-web이 멈추기도 한다.
+const NEVER = Number.MAX_SAFE_INTEGER;
+
 // 켤 때 풀어 보는 시험 문제. 덤이 없는 빈 바둑판이면 흑이 6~7집 앞서야 한다.
 const EXAM = { komi: 0, least: 3, most: 11 };
 
@@ -38,9 +42,11 @@ async function openStorage() {
   }
 }
 
+// 고른 신경망을 내려받지 않고 바로 쓸 수 있는지. 그래픽 칩이 없는 기기에서는 무엇을 고르든 작은 신경망을 쓴다.
 export async function isDownloaded(network) {
   const storage = await openStorage();
-  return Boolean(await storage?.match(addressOf(network)));
+  const has = async (name) => Boolean(await storage?.match(addressOf(name)));
+  return (await has(network)) || (!(await hasGraphicsChip()) && (await has("light")));
 }
 
 // 처음 한 번만 내려받고, 다음부터는 기기에 보관해 둔 것을 쓴다.
@@ -209,9 +215,11 @@ export class Engine {
         maxTimeMs: TIME_LIMIT,
         topK: 20,
         analysisPvLen: 11,
-        ownershipMode: owners ? "root" : "none",
-        // 0보다 크면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다
-        reportDuringSearchEveryMs: TIME_LIMIT,
+        // 땅은 수를 읽어 가며 본 것을 평균한 값으로 받는다. 첫눈에 본 땅만으로는 싸우는 돌의 생사를 잘못 알기도 한다.
+        // ownershipMode로 부탁하면 큰 신경망에서는 첫눈에 본 땅만 주므로, 후보마다 땅을 달라고 해서 평균까지 받는다.
+        ownershipMode: "none",
+        includeMovesOwnership: owners,
+        reportDuringSearchEveryMs: NEVER,
       }));
       const reading = toReading(answer, color);
       return owners ? { ...reading, owners: answer.ownership } : reading;

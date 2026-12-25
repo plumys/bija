@@ -10,16 +10,17 @@ const play = (moves) => moves.reduce((position, [x, y, color]) => playMove(posit
 const korean = { rules: "korean", komi: 6.5 };
 
 test("덤과 규칙이 없으면 흔한 값으로 짐작한다", () => {
-  assert.deepEqual(gameRules(kifu({})), { rules: "korean", komi: 6.5, guessed: true });
-  assert.deepEqual(gameRules(kifu({ rules: "chinese" })), { rules: "chinese", komi: 7.5, guessed: true });
-  assert.deepEqual(gameRules(kifu({ rules: "AGA" })), { rules: "chinese", komi: 7.5, guessed: true });
-  assert.deepEqual(gameRules(kifu({ rules: "japanese", komi: 0 })), { rules: "japanese", komi: 0, guessed: false });
+  assert.deepEqual(gameRules(kifu({})), { rules: "korean", komi: 6.5, given: 6.5, guessed: true });
+  assert.deepEqual(gameRules(kifu({ rules: "chinese" })), { rules: "chinese", komi: 7.5, given: 7.5, guessed: true });
+  assert.deepEqual(gameRules(kifu({ rules: "AGA" })), { rules: "chinese", komi: 7.5, given: 7.5, guessed: true });
+  assert.deepEqual(gameRules(kifu({ rules: "japanese", komi: 0 })), { rules: "japanese", komi: 0, given: 0, guessed: false });
 });
 
 test("접바둑은 덤이 없으면 반 집으로 보고, 중국룰은 놓은 돌만큼 백에게 더한다", () => {
   const setup = [[3, 3], [15, 15], [3, 15]].map(([x, y]) => ({ x, y, color: BLACK }));
   assert.equal(gameRules(kifu({ setup, firstColor: WHITE })).komi, 0.5);
-  assert.equal(gameRules(kifu({ setup, firstColor: WHITE, komi: 0, rules: "chinese" })).komi, 3);
+  const chinese = gameRules(kifu({ setup, firstColor: WHITE, komi: 0, rules: "chinese" }));
+  assert.deepEqual([chinese.komi, chinese.given], [3, 0]);
 });
 
 test("바둑판과 차례를 엔진의 말로 바꾼다", () => {

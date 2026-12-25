@@ -1,7 +1,8 @@
 import { BLACK, WHITE, newPosition, opponent, playMove } from "./rules.js";
 import { KifuError, buildPositions, playersText, pointsText, readKifu } from "./kifu.js";
 import { drawBoard, pointAt } from "./board.js";
-import { closeReview, drawPanel, keepReview, lessonAt, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
+import { closeReview, drawPanel, keepReview, lessonAt, openReview, setUpPanel, situationAt, territoryAt, verdictAt } from "./panel.js";
+import { isCounting, switchCount } from "./count-panel.js";
 import { closeDiagram, diagramView, drawDiagramPanel, goToStep, openDiagram, setUpDiagram } from "./diagram.js";
 import { clearGames, forgetPlace, gameId, lastPlace, loadAnalysis, rememberPlace, saveGame } from "./library.js";
 import { refreshRecent, setUpRecent } from "./recent.js";
@@ -52,9 +53,10 @@ function draw(point = null) {
   const color = nextColor();
   const preview = point && { ...point, color, allowed: playMove(current(), { ...point, color }).ok };
   if (view) drawBoard(boardSvg, view.position, { diagram: view.diagram });
-  else drawBoard(boardSvg, current(), { grade: verdict?.grade, preview });
+  else drawBoard(boardSvg, current(), { grade: verdict?.grade, preview, land: territoryAt(index)?.marks });
   screen.classList.toggle("reading", Boolean(kifu));
   screen.classList.toggle("studying", Boolean(view));
+  screen.classList.toggle("counting", isCounting());
   drawMessage(verdict);
   toggle.hidden = !view && !verdict?.studied;
   toggle.textContent = view ? "실전으로" : "참고도";
@@ -275,14 +277,31 @@ toggle.addEventListener("click", (event) => {
   else enterDiagram();
 });
 
-// ───────── 7. 키보드로 넘기기 ─────────
+// ───────── 7. 계가 켜고 끄기 ─────────
 
-// PC에서는 방향키와 Home, End 키로도 넘긴다. 참고도에서는 참고도의 돌을 넘기고, Esc로 닫는다.
+// 켜 둔 채로 수를 넘기면 장면마다 다시 센다.
+function toggleCount() {
+  switchCount(!isCounting());
+  draw();
+  if (isCounting()) showBoard(element("navigation"));
+}
+
+element("count-toggle").addEventListener("click", (event) => {
+  if (event.detail <= 1) toggleCount(); // 빠르게 두 번 눌러도 켜지자마자 꺼지지 않게 한다
+});
+
+// ───────── 8. 키보드로 넘기기 ─────────
+
+// PC에서는 방향키와 Home, End 키로도 넘긴다. 참고도에서는 참고도의 돌을 넘긴다. 참고도와 계가는 Esc로 닫는다.
 document.addEventListener("keydown", (event) => {
   if (!kifu || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.target.closest("input, select, dialog")) return; // 슬라이더와 설정 창은 방향키를 스스로 쓴다
   const view = diagramView();
-  if (view && event.key === "Escape") return void leaveDiagram();
+  if (event.key === "Escape") {
+    if (view) leaveDiagram();
+    else if (isCounting()) toggleCount();
+    return;
+  }
   const [now, end, go] = view ? [view.step, view.last, goToStep] : [index, positions.length - 1, goTo];
   const places = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: end };
   if (!(event.key in places)) return;
@@ -290,7 +309,7 @@ document.addEventListener("keydown", (event) => {
   go(places[event.key]);
 });
 
-// ───────── 8. 시작하기 ─────────
+// ───────── 9. 시작하기 ─────────
 
 setUpDiagram({ redraw: () => draw() });
 setUpPanel({ goTo, redraw: () => draw(), showBoard, clearLibrary });
