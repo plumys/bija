@@ -3,7 +3,8 @@
 
 import { KataGoEngineClient } from "./engine/client.js";
 import { engineInput } from "./engine-input.js";
-import { SIZE } from "./rules.js";
+import { QUICK } from "./judge.js";
+import { BLACK, SIZE, newPosition } from "./rules.js";
 
 // 고를 수 있는 신경망. size는 내려받는 크기(바이트)
 export const NETWORKS = {
@@ -14,6 +15,9 @@ export const NETWORKS = {
 const STORAGE = "bija-networks"; // 내려받은 신경망을 넣어 두는 보관함 이름
 const TIME_LIMIT = 30000;        // 한 국면은 길어도 30초까지만 읽는다
 const RETURN_LIMIT = 10000;      // 다른 앱에서 돌아온 뒤 10초 안에 답이 없으면 다시 시작한다
+
+// 켤 때 풀어 보는 시험 문제. 덤이 없는 빈 바둑판이면 흑이 6~7집 앞서야 한다.
+const EXAM = { komi: 0, least: 3, most: 11 };
 
 const addressOf = (network) => new URL(`engine/models/${NETWORKS[network].file}`, import.meta.url).href;
 
@@ -177,6 +181,13 @@ export class Engine {
     // 그래픽 칩 연결이 끊기면 katago-web은 CPU로 바꿔 신경망을 다시 읽는다. CPU는 너무 느리므로
     // 그 낌새가 보이면 끈다. 부른 쪽에서 start를 다시 부르면 그래픽 칩으로 이어 간다.
     client.onLoadProgress(() => { if (this.client === client) this.close(); });
+    await this.takeExam();
+  }
+
+  // 그래픽 칩에 따라서는 오류 없이 틀린 값을 내기도 한다. 그러면 멀쩡한 수가 모두 악수로 보이므로 미리 거른다.
+  async takeExam() {
+    const { lead } = await this.read(newPosition(), BLACK, { rules: "chinese", komi: EXAM.komi }, QUICK);
+    if (!(lead > EXAM.least && lead < EXAM.most)) throw new Error(`계산이 맞지 않아요: ${lead}`);
   }
 
   // 국면 하나를 읽는다. 돌려주는 모양은 judge.js의 설명과 같다.
