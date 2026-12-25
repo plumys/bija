@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <!-- 아이폰 화면 너비에 맞추고, 화면 가장자리까지 쓰겠다는 뜻 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9ecea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191c1b" media="(prefers-color-scheme: dark)">
+  <title>bija 바둑 복기</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <!-- 바둑판이 들어갈 자리. 줄과 돌은 app.js가 그린다 -->
+    <svg id="board" role="img" aria-label="19줄 바둑판"></svg>
+
+    <div class="controls">
+      <p id="status" aria-live="polite"></p>
+      <button id="undo" type="button">한 수 무르기</button>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

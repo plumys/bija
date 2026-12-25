@@ -1,0 +1,100 @@
+/* 색 이름표: 여기만 바꾸면 전체 색이 바뀐다 */
+:root {
+  color-scheme: light dark;
+  --page: #e9ecea;
+  --text: #1d2321;
+  --button: #ffffff;
+  --button-line: #b9c1bd;
+  --wood: #e0b86c;
+  --line: #4a3617;
+}
+
+/* 아이폰이 다크 모드일 때 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #191c1b;
+    --text: #e6eae8;
+    --button: #2a2f2d;
+    --button-line: #4a524e;
+    --wood: #cfa65c;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: -apple-system, "Apple SD Gothic Neo", sans-serif;
+}
+
+main {
+  min-height: 100dvh;
+  /* 노치와 아래쪽 홈 막대를 피해서 배치 */
+  padding: calc(env(safe-area-inset-top) + 12px)
+           calc(env(safe-area-inset-right) + 6px)
+           calc(env(safe-area-inset-bottom) + 12px)
+           calc(env(safe-area-inset-left) + 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+#board {
+  display: block;
+  /* 화면 너비에 맞추되, 가로로 눕혀도 화면 밖으로 나가지 않게 */
+  width: min(100%, 640px, calc(100dvh - 120px));
+  aspect-ratio: 1;
+  background: var(--wood);
+  border-radius: 4px;
+  /* 바둑판을 누를 때 화면이 움직이거나 글자가 선택되지 않게 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.controls {
+  width: min(100%, 640px);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#status {
+  margin: 0;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--button-line);
+  border-radius: 10px;
+  background: var(--button);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  touch-action: manipulation;
+}
+
+button:active { opacity: 0.6; }
+button:disabled { opacity: 0.4; }
+button:focus-visible { outline: 3px solid #2f7d6b; outline-offset: 2px; }
+
+/* 바둑판 그림의 부분들 */
+.line { stroke: var(--line); stroke-width: 0.8; }
+.star { fill: var(--line); }
+.black { fill: #17191a; }
+.white { fill: #fafaf7; stroke: #6d6a62; stroke-width: 0.5; }
+.last-on-black { fill: none; stroke: #ffffff; stroke-width: 1.6; }
+.last-on-white { fill: none; stroke: #17191a; stroke-width: 1.6; }
+.guide { stroke: #b3261e; stroke-width: 1.4; }
+.preview { opacity: 0.6; }
