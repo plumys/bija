@@ -46,7 +46,7 @@ main {
 #board {
   display: block;
   /* 화면 너비에 맞추되, 가로로 눕혀도 화면 밖으로 나가지 않게 */
-  width: min(100%, 640px, calc(100dvh - 120px));
+  width: min(100%, 640px, calc(100dvh - 165px));
   aspect-ratio: 1;
   background: var(--wood);
   border-radius: 4px;
@@ -71,6 +71,22 @@ main {
   margin: 0;
   font-size: 17px;
   font-variant-numeric: tabular-nums;
+}
+
+#captured {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 안내가 없을 때도 자리를 비워 두어 바둑판이 위아래로 움직이지 않게 한다 */
+#message {
+  width: min(100%, 640px);
+  min-height: 24px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 16px;
+  line-height: 24px;
 }
 
 button {

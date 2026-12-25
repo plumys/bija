@@ -15,10 +15,14 @@
     <svg id="board" role="img" aria-label="19줄 바둑판"></svg>
 
     <div class="controls">
-      <p id="status" aria-live="polite"></p>
+      <div>
+        <p id="status"></p>
+        <p id="captured"></p>
+      </div>
       <button id="undo" type="button">한 수 무르기</button>
     </div>
+    <p id="message" aria-live="polite"></p>
   </main>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

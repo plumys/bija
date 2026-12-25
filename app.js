@@ -1,29 +1,29 @@
-// ───────── 1. 기억하기: 바둑판은 숫자표다 ─────────
+import { BLACK, SIZE, WHITE, newPosition, playMove } from "./rules.js";
 
-const SIZE = 19;
-const EMPTY = 0;
-const BLACK = 1;
-const WHITE = 2;
+// ───────── 1. 기억하기: 국면을 순서대로 쌓아 둔다 ─────────
 
-// 지금까지 둔 수를 순서대로 적어 둔 목록. 예: { x: 3, y: 15, color: BLACK }
-// x는 왼쪽에서, y는 위에서 몇 번째인지이고 0부터 센다.
-const moves = [];
+// positions[0]은 빈 판, positions[1]은 1수를 둔 뒤의 국면이다.
+// 무르기는 맨 뒤의 국면을 하나 빼는 것이다. 따낸 돌도 저절로 돌아온다.
+const positions = [newPosition()];
 
-// 수 목록을 처음부터 다시 놓아서 19 x 19 숫자표를 만든다.
-function makeBoard() {
-  const board = [];
-  for (let y = 0; y < SIZE; y++) {
-    board.push(new Array(SIZE).fill(EMPTY));
-  }
-  for (const move of moves) {
-    board[move.y][move.x] = move.color;
-  }
-  return board;
+function current() {
+  return positions[positions.length - 1];
+}
+
+function moveCount() {
+  return positions.length - 1;
 }
 
 function nextColor() {
-  return moves.length % 2 === 0 ? BLACK : WHITE;
+  return moveCount() % 2 === 0 ? BLACK : WHITE;
 }
+
+// 둘 수 없는 이유를 사람의 말로 바꾼 것
+const REASONS = {
+  occupied: "이미 돌이 있는 자리예요.",
+  suicide: "착수 금지: 두어도 활로가 없는 자리예요.",
+  ko: "패: 다른 곳에 한 번 둔 뒤에 따낼 수 있어요.",
+};
 
 // ───────── 2. 그리기: 숫자표를 그림으로 바꾼다 ─────────
 
@@ -34,6 +34,8 @@ const FULL = CELL * (SIZE - 1) + MARGIN * 2;
 
 const boardSvg = document.getElementById("board");
 const statusText = document.getElementById("status");
+const capturedText = document.getElementById("captured");
+const messageText = document.getElementById("message");
 const undoButton = document.getElementById("undo");
 
 boardSvg.setAttribute("viewBox", `0 0 ${FULL} ${FULL}`);
@@ -62,7 +64,7 @@ function addCircle(x, y, r, className) {
 
 // preview: 손가락으로 누르고 있는 자리. 없으면 null
 function draw(preview = null) {
-  const board = makeBoard();
+  const { board, captured, lastMove } = current();
   const start = toPosition(0);
   const end = toPosition(SIZE - 1);
   boardSvg.replaceChildren();
@@ -95,19 +97,19 @@ function draw(preview = null) {
   }
 
   // 마지막에 둔 돌 표시
-  const last = moves[moves.length - 1];
-  if (last) {
-    addCircle(last.x, last.y, 4.6, last.color === BLACK ? "last-on-black" : "last-on-white");
+  if (lastMove) {
+    addCircle(lastMove.x, lastMove.y, 4.6, lastMove.color === BLACK ? "last-on-black" : "last-on-white");
   }
 
-  // 놓일 돌 미리 보기
-  if (preview && board[preview.y][preview.x] === EMPTY) {
+  // 놓일 돌 미리 보기. 둘 수 없는 자리에는 보여 주지 않는다.
+  if (preview && playMove(current(), { ...preview, color: nextColor() }).ok) {
     addCircle(preview.x, preview.y, STONE, (nextColor() === BLACK ? "black" : "white") + " preview");
   }
 
   const turn = nextColor() === BLACK ? "흑" : "백";
-  statusText.textContent = `${moves.length}수 · ${turn} 차례`;
-  undoButton.disabled = moves.length === 0;
+  statusText.textContent = `${moveCount()}수 · ${turn} 차례`;
+  capturedText.textContent = `따낸 돌: 흑 ${captured[BLACK]} · 백 ${captured[WHITE]}`;
+  undoButton.disabled = moveCount() === 0;
 }
 
 // ───────── 3. 움직이기: 누르면 돌을 놓는다 ─────────
@@ -129,6 +131,7 @@ boardSvg.addEventListener("pointerdown", (event) => {
   if (activePointer !== null || event.button !== 0) return;
   activePointer = event.pointerId;
   boardSvg.setPointerCapture(event.pointerId);
+  messageText.textContent = "";
   draw(findPoint(event));
 });
 
@@ -141,8 +144,10 @@ boardSvg.addEventListener("pointerup", (event) => {
   if (event.pointerId !== activePointer) return;
   activePointer = null;
   const point = findPoint(event);
-  if (point && makeBoard()[point.y][point.x] === EMPTY) {
-    moves.push({ x: point.x, y: point.y, color: nextColor() });
+  if (point) {
+    const result = playMove(current(), { ...point, color: nextColor() });
+    if (result.ok) positions.push(result.position);
+    else messageText.textContent = REASONS[result.reason];
   }
   draw();
 });
@@ -154,7 +159,8 @@ boardSvg.addEventListener("pointercancel", (event) => {
 });
 
 undoButton.addEventListener("click", () => {
-  moves.pop();
+  positions.pop();
+  messageText.textContent = "";
   draw();
 });
 
