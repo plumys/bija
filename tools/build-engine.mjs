@@ -6,7 +6,7 @@ import path from "node:path";
 
 const here = import.meta.dirname;
 const modules = path.join(here, "node_modules");
-const out = path.join(here, "..", "engine-test", "engine");
+const out = path.join(here, "..", "engine");
 const source = path.join(modules, "katago-web", "dist");
 
 // 원본은 CPU용 파일을 사이트 맨 위 주소(/tfjs/)에서 찾는다.
@@ -48,6 +48,7 @@ fs.mkdirSync(path.join(out, "tfjs"), { recursive: true });
 const wasmFolder = path.join(modules, "@tensorflow", "tfjs-backend-wasm", "dist");
 for (const file of fs.readdirSync(wasmFolder).filter((name) => name.endsWith(".wasm"))) {
   fs.copyFileSync(path.join(wasmFolder, file), path.join(out, "tfjs", file));
+  fs.chmodSync(path.join(out, "tfjs", file), 0o644); // 원본에 붙은 실행 권한은 필요 없다
 }
 
 // 실제로 묶인 프로그램들의 라이선스를 한 파일에 모은다.

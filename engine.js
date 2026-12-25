@@ -1,0 +1,223 @@
+// 바둑 엔진(katago-web)과 이야기하는 부분.
+// 신경망을 내려받아 준비하고, 국면을 읽어 달라고 부탁하고, 답을 우리 모양으로 바꾼다.
+
+import { KataGoEngineClient } from "./engine/client.js";
+import { engineInput } from "./engine-input.js";
+import { SIZE } from "./rules.js";
+
+// 고를 수 있는 신경망. size는 내려받는 크기(바이트)
+export const NETWORKS = {
+  strong: { file: "kata1-tf2-b10c384-s2941M-d5872M.bin.gz", size: 38245507 },
+  light: { file: "g170e-b10c128-s1141046784-d204142634.bin.gz", size: 11138361 },
+};
+
+const STORAGE = "bija-networks"; // 내려받은 신경망을 넣어 두는 보관함 이름
+const TIME_LIMIT = 30000;        // 한 국면은 길어도 30초까지만 읽는다
+const RETURN_LIMIT = 10000;      // 다른 앱에서 돌아온 뒤 10초 안에 답이 없으면 다시 시작한다
+
+const addressOf = (network) => new URL(`engine/models/${NETWORKS[network].file}`, import.meta.url).href;
+
+// 엔진이 도중에 멈췄다는 뜻. 다시 준비하면 이어서 할 수 있다.
+export class EngineLost extends Error {}
+
+// 신경망을 내려받지 못했다는 뜻. message는 그대로 보여 줄 수 있는 말이다.
+export class DownloadError extends Error {}
+
+// ───────── 신경망 내려받기 ─────────
+
+async function openStorage() {
+  try {
+    return await caches.open(STORAGE);
+  } catch {
+    return null; // 개인 정보 보호 모드 등에서는 보관함을 쓸 수 없다
+  }
+}
+
+export async function isDownloaded(network) {
+  const storage = await openStorage();
+  return Boolean(await storage?.match(addressOf(network)));
+}
+
+// 처음 한 번만 내려받고, 다음부터는 기기에 보관해 둔 것을 쓴다.
+async function download(network, onProgress, signal) {
+  const address = addressOf(network);
+  const storage = await openStorage();
+  const saved = await storage?.match(address);
+  if (saved) return saved.arrayBuffer();
+
+  const { size } = NETWORKS[network];
+  const parts = [];
+  let received = 0;
+  try {
+    const response = await fetch(address, { signal });
+    if (!response.ok) throw new Error(`${response.status} ${address}`);
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      received += value.length;
+      onProgress(Math.min(1, received / size));
+    }
+    if (received < size) throw new Error(`${received} / ${size}`);
+  } catch (error) {
+    if (signal.aborted) throw new EngineLost();
+    console.warn(error);
+    throw new DownloadError("신경망 파일을 내려받지 못했어요. 인터넷 연결을 확인해 주세요.");
+  }
+
+  const file = new Blob(parts);
+  try {
+    await storage?.put(address, new Response(file));
+  } catch {
+    // 저장 공간이 모자라면 보관하지 않고 그냥 쓴다
+  }
+  return file.arrayBuffer();
+}
+
+// 보관해 둔 파일이 망가졌을 수도 있으니 지운다. 다음에는 새로 내려받는다.
+async function forget(network) {
+  await (await openStorage())?.delete(addressOf(network));
+}
+
+// ───────── 엔진 ─────────
+
+async function hasGraphicsChip() {
+  try {
+    return Boolean(await navigator.gpu?.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
+// 화면이 보일 때까지 기다린다. 다른 앱을 보는 동안에는 그래픽 칩을 쓸 수 없다.
+function whenVisible() {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
+}
+
+// "C4" 같은 이름을 { x, y }로 바꾼다. 가로는 I를 빼고 A~T, 세로는 아래부터 1~19
+export function readPoint(name) {
+  if (name === "pass") return { pass: true };
+  return { x: "ABCDEFGHJKLMNOPQRST".indexOf(name[0]), y: SIZE - Number(name.slice(1)) };
+}
+
+export class Engine {
+  client = null;
+  network = null;   // 실제로 쓰고 있는 신경망
+  backend = null;   // 실제로 쓰고 있는 방식. "webgpu"(그래픽 칩) 또는 "wasm"(CPU)
+  requested = null; // 엔진에 부탁한 방식. 읽을 때도 같은 말로 부탁해야 신경망을 다시 읽지 않는다
+  session = new AbortController(); // 준비하는 사이에 닫혔는지 알아보고, 내려받기도 멈추는 데 쓴다
+
+  // 엔진을 준비한다. onStage에는 { stage: "download", ratio } 또는 { stage: "prepare" }를 알려 준다.
+  // 고른 신경망이 이 기기에서 안 되면 작은 신경망으로, 그래도 안 되면 CPU로 바꿔 본다.
+  async start(network, onStage) {
+    this.close();
+    const { signal } = this.session;
+    await whenVisible();
+    const graphics = await hasGraphicsChip();
+    if (signal.aborted) throw new EngineLost();
+
+    // 큰 신경망은 그래픽 칩 없이는 너무 느려서 쓰지 않는다
+    const plans = [["light", "wasm"]];
+    if (graphics) plans.unshift(["light", "webgpu"]);
+    if (graphics && network === "strong") plans.unshift(["strong", "webgpu"]);
+    for (const [i, plan] of plans.entries()) {
+      try {
+        await this.load(...plan, onStage);
+        if (this.backend === plan[1]) return;
+      } catch (error) {
+        if (error instanceof EngineLost || error instanceof DownloadError) throw error;
+        await forget(plan[0]);
+        if (i === plans.length - 1) throw error;
+        console.warn(error);
+      }
+    }
+  }
+
+  async load(network, backend, onStage) {
+    this.close();
+    const { signal } = this.session;
+    const file = await download(network, (ratio) => onStage({ stage: "download", ratio }), signal);
+    if (signal.aborted) throw new EngineLost();
+
+    onStage({ stage: "prepare" });
+    const client = new KataGoEngineClient();
+    this.client = client;
+    try {
+      await client.initFromBuffer(addressOf(network), file, backend);
+    } catch (error) {
+      throw error?.canceled ? new EngineLost() : error;
+    }
+    this.network = network;
+    this.requested = backend;
+    this.backend = client.getEngineInfo().backend;
+    // 그래픽 칩 연결이 끊기면 katago-web은 CPU로 바꿔 신경망을 다시 읽는다. CPU는 너무 느리므로
+    // 그 낌새가 보이면 닫는다. 부른 쪽에서 start를 다시 부르면 그래픽 칩으로 이어 간다.
+    client.onLoadProgress(() => { if (this.client === client) this.close(); });
+  }
+
+  // 국면 하나를 읽는다. 돌려주는 모양은 judge.js의 설명과 같다.
+  async read(position, color, rules, visits) {
+    const { client, network, requested } = this;
+    if (!client) throw new EngineLost();
+
+    // 다른 앱에 다녀온 뒤 답이 없으면 그래픽 칩이 끊긴 것이다. 닫으면 부른 쪽이 다시 시작한다.
+    let timer;
+    const onReturn = () => {
+      clearTimeout(timer);
+      if (!document.hidden && this.backend === "webgpu") {
+        timer = setTimeout(() => { if (this.client === client) this.close(); }, RETURN_LIMIT);
+      }
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    try {
+      const result = await client.analyze({
+        ...engineInput(position, color, rules),
+        modelUrl: addressOf(network),
+        backend: requested,
+        visits,
+        maxTimeMs: TIME_LIMIT,
+        topK: 20,
+        analysisPvLen: 11,
+        ownershipMode: "none",
+        // 0보다 크면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다
+        reportDuringSearchEveryMs: TIME_LIMIT,
+      });
+      return toReading(result);
+    } catch (error) {
+      if (error?.canceled) throw new EngineLost();
+      throw error;
+    } finally {
+      document.removeEventListener("visibilitychange", onReturn);
+      clearTimeout(timer);
+    }
+  }
+
+  // 엔진을 끄고 메모리를 돌려준다. 읽던 중이었으면 read는 EngineLost로 끝난다.
+  close() {
+    const { client } = this;
+    this.session.abort();
+    this.session = new AbortController();
+    this.client = null;
+    client?.dispose();
+  }
+}
+
+function toReading(result) {
+  return {
+    lead: result.rootScoreLead,
+    winRate: result.rootWinRate,
+    visits: result.rootVisits,
+    candidates: result.moves
+      .filter((move) => move.visits > 0)
+      .map((move) => ({
+        ...(move.x < 0 ? { pass: true } : { x: move.x, y: move.y }),
+        lead: move.scoreLead,
+        winRate: move.winRate,
+        visits: move.visits,
+        prior: move.prior,
+        line: move.pv.map(readPoint),
+      })),
+  };
+}

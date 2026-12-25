@@ -15,5 +15,6 @@
 ## 사용한 프로그램
 
 바둑 엔진은 [katago-web](https://github.com/JuneKim0712/katago-web)(MIT)과
-[KataGo](https://github.com/lightvector/KataGo)의 신경망을 사용합니다.
-라이선스 전문은 [THIRD_PARTY_NOTICES.txt](engine-test/engine/THIRD_PARTY_NOTICES.txt)에 있습니다.
+[KataGo](https://github.com/lightvector/KataGo)의 신경망
+([KataGo Neural Network License](https://katagotraining.org/network_license/), CC0)을 사용합니다.
+라이선스 전문은 [THIRD_PARTY_NOTICES.txt](engine/THIRD_PARTY_NOTICES.txt)에 있습니다.
