@@ -59,8 +59,9 @@ export function verdictAt(number) {
   }
   const item = judged.get(number);
   if (!item) return null;
-  const name = `${colorName(item.move.color)}${item.grade ? ` ${GRADES[item.grade]}` : ""}`;
-  return { grade: item.grade, text: [name, lossText(item), `승률 ${ratesText(item)}`].join(" · ") };
+  const { move, grade } = item;
+  const name = [colorName(move.color), grade && GRADES[grade], move.pass && "한 수 쉼"].filter(Boolean).join(" ");
+  return { grade, text: [name, lossText(item), `승률 ${ratesText(item)}`].join(" · ") };
 }
 
 // number번째 수까지 둔 국면의 형세. 아직 읽지 않았으면 ""
@@ -103,7 +104,7 @@ async function analyze() {
 
 function reasonText(error) {
   if (error instanceof DownloadError) return error.message;
-  if (error instanceof EngineLost) return "엔진이 자꾸 멈춰요. 이 페이지를 새로 고친 뒤 다시 시작해 주세요.";
+  if (error instanceof EngineLost) return "엔진이 자꾸 멈춰요. 다시 시도해도 같으면 이 페이지를 새로 고쳐 주세요.";
   return `엔진을 켜지 못했어요. (${error.message})`;
 }
 

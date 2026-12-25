@@ -75,7 +75,7 @@ function isGood(move, before, after, loss, limits) {
   if (move.pass || loss > GOOD.loss) return false;
   const played = before.candidates.find((candidate) => samePoint(candidate, move));
   if (!played || played.prior >= GOOD.prior) return false;
-  const others = before.candidates.filter((candidate) => candidate !== played && candidate.visits > 0);
+  const others = before.candidates.filter((candidate) => candidate !== played);
   if (others.length === 0) return false;
   const best = Math.max(...others.map((candidate) => fromSide(move.color, candidate.lead)));
   return fromSide(move.color, after.lead) - best >= limits.slip;

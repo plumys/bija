@@ -119,8 +119,9 @@ export class Review {
       }
       return false;
     } finally {
-      engine.close(); // 쓰지 않는 동안에는 메모리를 돌려준다
-      if (isMine()) this.finish();
+      // 끝까지 갔거나 문제가 생겼다. 엔진을 꺼서 메모리를 돌려준다.
+      // 멈춘 작업이라면 stop이 이미 껐고, 지금 켜진 것은 다음 작업의 엔진일 수 있으니 건드리지 않는다.
+      if (isMine()) this.stop();
       onChange();
     }
   }
@@ -171,16 +172,12 @@ export class Review {
     }
   }
 
-  // 멈춘다. 지금까지 읽은 것은 남는다.
+  // 멈추고 엔진을 끈다. 지금까지 읽은 것은 남는다.
   stop() {
     const { job } = this;
-    this.finish();
-    job?.engine.close();
-  }
-
-  finish() {
     this.job = null;
     this.phase = null;
+    job?.engine.close();
   }
 }
 

@@ -127,6 +127,23 @@ test("준비하는 도중에 멈추고 새로 시작해도 앞선 작업이 새 
   assert.equal(slow.log.length, 0);
 });
 
+test("쉬는 사이에 멈추고 다시 시작해도 앞선 작업이 새로 켠 엔진을 끄지 않는다", async () => {
+  const review = newReview();
+  review.pause = 20;
+  const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0], (number, self) => number === 3 && self.starts === 1);
+  const first = review.run(engine, settings(), () => {});
+  await new Promise((resolve) => setTimeout(resolve, 5)); // 3수째에서 끊겨 쉬고 있다
+  assert.equal(engine.log.length, 3);
+  review.stop();
+  engine.read = async function (...args) {
+    await new Promise((resolve) => setTimeout(resolve, 8)); // 새 작업은 앞선 작업이 깨어날 때까지 계속된다
+    return FakeEngine.prototype.read.apply(this, args);
+  };
+  assert.equal(await review.run(engine, settings(), () => {}), true);
+  assert.equal(await first, false);
+  assert.equal(engine.starts, 2, "한 번 만에 끝까지 간다");
+});
+
 test("신경망을 바꾸면 처음부터 다시 읽는다", async () => {
   const review = newReview();
   const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0]);

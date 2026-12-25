@@ -47,21 +47,24 @@ function draw(point = null) {
   const preview = point && { ...point, color, allowed: playMove(current(), { ...point, color }).ok };
   drawBoard(boardSvg, current(), { grade: verdict?.grade, preview });
   boardSvg.classList.toggle("reading", Boolean(kifu));
-  element("message").replaceChildren(...(verdict?.grade ? [markIcon(verdict.grade)] : []), verdict?.text ?? notice);
+  element("message").replaceChildren(...(verdict?.grade ? [markIcon(verdict.grade)] : []), verdict?.text ?? passText() ?? notice);
   drawText();
   drawPanel(index);
 }
 
+// 마지막 수가 한 수 쉰 것이면 그렇다고 알려 준다. 바둑판에는 아무것도 보이지 않기 때문이다.
+function passText() {
+  const { lastMove } = current();
+  return lastMove?.pass ? `${colorName(lastMove.color)} 한 수 쉼` : null;
+}
+
 function drawText() {
-  const { captured, lastMove } = current();
+  const { captured } = current();
   const end = positions.length - 1;
-  const passed = lastMove?.pass ? `${colorName(lastMove.color)} 한 수 쉼` : "";
+  const place = kifu ? `${index} / ${end}수` : `${index}수`;
   const turn = kifu && index === end ? "끝" : `${colorName(nextColor())} 차례`;
-  element("status").textContent = [kifu ? `${index} / ${end}수` : `${index}수`, turn, passed].filter(Boolean).join(" · ");
-  element("captured").textContent = [
-    kifu && situationAt(index),
-    `따낸 돌 흑 ${captured[BLACK]} 백 ${captured[WHITE]}`,
-  ].filter(Boolean).join(" · ");
+  element("status").textContent = [place, situationAt(index)].filter(Boolean).join(" · ");
+  element("captured").textContent = `${turn} · 따낸 돌 흑 ${captured[BLACK]} 백 ${captured[WHITE]}`;
 
   element("undo").hidden = Boolean(kifu);
   element("undo").disabled = index === 0;

@@ -4,7 +4,7 @@
 
 import { addMark, addShape } from "./svg.js";
 
-const LEFT = 42;    // 눈금 이름이 들어갈 왼쪽 여백
+const LEFT = 48;    // 눈금 이름이 들어갈 왼쪽 여백
 const RIGHT = 12;
 const TOP = 10;
 const BOTTOM = 22;  // 수순이 들어갈 아래 여백

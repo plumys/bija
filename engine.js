@@ -107,72 +107,84 @@ export class Engine {
   network = null;   // 실제로 쓰고 있는 신경망
   backend = null;   // 실제로 쓰고 있는 방식. "webgpu"(그래픽 칩) 또는 "wasm"(CPU)
   requested = null; // 엔진에 부탁한 방식. 읽을 때도 같은 말로 부탁해야 신경망을 다시 읽지 않는다
-  session = new AbortController(); // 준비하는 사이에 닫혔는지 알아보고, 내려받기도 멈추는 데 쓴다
+  session = new AbortController(); // 켜는 도중에 꺼졌는지 알아보고, 내려받기도 멈추는 데 쓴다
+  waiting = null;   // 지금 기다리고 있는 엔진의 답
+  leaves = 0;       // 다른 앱으로 나간 횟수
 
-  // 엔진을 준비한다. onStage에는 { stage: "download", ratio } 또는 { stage: "prepare" }를 알려 준다.
+  // 다른 앱으로 나가면 아이폰이 그래픽 칩을 거두어 가기도 한다. 그러면 엔진은 오류를 내거나 그대로 굳는다.
+  // 그래서 나간 횟수를 세어 두고, 돌아온 뒤에도 답이 없으면 끈다. 끄면 부른 쪽이 다시 시작한다.
+  constructor() {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        this.leaves += 1;
+        return;
+      }
+      const { waiting } = this;
+      if (!waiting || this.requested !== "webgpu") return;
+      setTimeout(() => { if (this.waiting === waiting) this.close(); }, RETURN_LIMIT);
+    });
+  }
+
+  // 엔진을 켠다. onStage에는 { stage: "download", ratio } 또는 { stage: "prepare" }를 알려 준다.
   // 고른 신경망이 이 기기에서 안 되면 작은 신경망으로, 그래도 안 되면 CPU로 바꿔 본다.
   async start(network, onStage) {
     this.close();
     const { signal } = this.session;
     await whenVisible();
+    const { leaves } = this;
     const graphics = await hasGraphicsChip();
-    if (signal.aborted) throw new EngineLost();
 
     // 큰 신경망은 그래픽 칩 없이는 너무 느려서 쓰지 않는다
     const plans = [["light", "wasm"]];
     if (graphics) plans.unshift(["light", "webgpu"]);
     if (graphics && network === "strong") plans.unshift(["strong", "webgpu"]);
-    for (const [i, plan] of plans.entries()) {
+
+    // 도중에 껐거나 다른 앱에 다녀왔다. 그때 생긴 문제는 신경망 탓이 아니니 다른 것으로 바꾸지 않는다.
+    const interrupted = () => signal.aborted || this.leaves > leaves;
+    let problem;
+    for (const [name, backend] of plans) {
       try {
-        await this.load(...plan, onStage);
-        if (this.backend === plan[1]) return;
+        await this.load(name, backend, onStage, signal);
+        if (this.backend === backend) return;
+        if (interrupted()) throw new EngineLost();
       } catch (error) {
-        if (error instanceof EngineLost || error instanceof DownloadError) throw error;
-        await forget(plan[0]);
-        if (i === plans.length - 1) throw error;
+        if (interrupted()) throw new EngineLost();
+        if (error instanceof DownloadError) throw error;
         console.warn(error);
+        problem = error;
+        this.dispose();
+        await forget(name);
       }
     }
+    if (!this.client) throw problem;
   }
 
-  async load(network, backend, onStage) {
-    this.close();
-    const { signal } = this.session;
+  async load(network, backend, onStage, signal) {
+    if (signal.aborted) throw new EngineLost();
+    this.dispose();
     const file = await download(network, (ratio) => onStage({ stage: "download", ratio }), signal);
     if (signal.aborted) throw new EngineLost();
 
     onStage({ stage: "prepare" });
     const client = new KataGoEngineClient();
     this.client = client;
-    try {
-      await client.initFromBuffer(addressOf(network), file, backend);
-    } catch (error) {
-      throw error?.canceled ? new EngineLost() : error;
-    }
-    this.network = network;
     this.requested = backend;
+    await this.waitFor(client.initFromBuffer(addressOf(network), file, backend));
+    if (signal.aborted) throw new EngineLost();
+
+    this.network = network;
     this.backend = client.getEngineInfo().backend;
     // 그래픽 칩 연결이 끊기면 katago-web은 CPU로 바꿔 신경망을 다시 읽는다. CPU는 너무 느리므로
-    // 그 낌새가 보이면 닫는다. 부른 쪽에서 start를 다시 부르면 그래픽 칩으로 이어 간다.
+    // 그 낌새가 보이면 끈다. 부른 쪽에서 start를 다시 부르면 그래픽 칩으로 이어 간다.
     client.onLoadProgress(() => { if (this.client === client) this.close(); });
   }
 
   // 국면 하나를 읽는다. 돌려주는 모양은 judge.js의 설명과 같다.
   async read(position, color, rules, visits) {
-    const { client, network, requested } = this;
+    const { client, network, requested, leaves } = this;
     if (!client) throw new EngineLost();
-
-    // 다른 앱에 다녀온 뒤 답이 없으면 그래픽 칩이 끊긴 것이다. 닫으면 부른 쪽이 다시 시작한다.
-    let timer;
-    const onReturn = () => {
-      clearTimeout(timer);
-      if (!document.hidden && this.backend === "webgpu") {
-        timer = setTimeout(() => { if (this.client === client) this.close(); }, RETURN_LIMIT);
-      }
-    };
-    document.addEventListener("visibilitychange", onReturn);
     try {
-      const result = await client.analyze({
+      const answer = await this.waitFor(client.analyze({
         ...engineInput(position, color, rules),
         modelUrl: addressOf(network),
         backend: requested,
@@ -183,24 +195,33 @@ export class Engine {
         ownershipMode: "none",
         // 0보다 크면 예전에 저장된 답(후보가 빠져 있다) 대신 늘 새로 읽는다
         reportDuringSearchEveryMs: TIME_LIMIT,
-      });
-      return toReading(result);
+      }));
+      return toReading(answer);
     } catch (error) {
-      if (error?.canceled) throw new EngineLost();
+      if (error?.canceled || this.leaves > leaves) throw new EngineLost();
       throw error;
-    } finally {
-      document.removeEventListener("visibilitychange", onReturn);
-      clearTimeout(timer);
     }
   }
 
-  // 엔진을 끄고 메모리를 돌려준다. 읽던 중이었으면 read는 EngineLost로 끝난다.
+  async waitFor(answer) {
+    this.waiting = answer;
+    try {
+      return await answer;
+    } finally {
+      if (this.waiting === answer) this.waiting = null;
+    }
+  }
+
+  // 엔진을 끄고 메모리를 돌려준다. 켜거나 읽던 중이었으면 그 일은 EngineLost로 끝난다.
   close() {
-    const { client } = this;
     this.session.abort();
     this.session = new AbortController();
+    this.dispose();
+  }
+
+  dispose() {
+    this.client?.dispose();
     this.client = null;
-    client?.dispose();
   }
 }
 
