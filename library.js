@@ -99,6 +99,14 @@ export function removeGame(id) {
   }, false);
 }
 
+// 기보와 분석을 모두 지운다. 지웠으면 true
+export function clearGames() {
+  return ask("readwrite", (games, analyses) => {
+    games.clear();
+    analyses.clear();
+  }, false);
+}
+
 // ───────── 분석 ─────────
 
 export async function loadAnalysis(id) {

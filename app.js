@@ -3,7 +3,7 @@ import { KifuError, buildPositions, playersText, pointsText, readKifu } from "./
 import { drawBoard, pointAt } from "./board.js";
 import { closeReview, drawPanel, keepReview, lessonAt, openReview, setUpPanel, situationAt, verdictAt } from "./panel.js";
 import { closeDiagram, diagramView, drawDiagramPanel, goToStep, openDiagram, setUpDiagram } from "./diagram.js";
-import { forgetPlace, gameId, lastPlace, loadAnalysis, rememberPlace, saveGame } from "./library.js";
+import { clearGames, forgetPlace, gameId, lastPlace, loadAnalysis, rememberPlace, saveGame } from "./library.js";
 import { refreshRecent, setUpRecent } from "./recent.js";
 import { markIcon } from "./svg.js";
 
@@ -204,7 +204,8 @@ fileInput.addEventListener("change", () => {
   if (file) openGame(readFile(file));
 });
 
-element("close").addEventListener("click", () => {
+function closeGame() {
+  closeDiagram();
   closeReview();
   forgetPlace();
   kifu = null;
@@ -214,7 +215,19 @@ element("close").addEventListener("click", () => {
   drawHeader();
   draw();
   refreshRecent();
-});
+}
+
+element("close").addEventListener("click", closeGame);
+
+// 보관한 것을 모두 지운다. 보던 기보는 먼저 닫는다. 분석하던 중이면 멈추고, 지운 뒤에 다시 보관되지 않게 하려는 것이다.
+// removeNetworks: 신경망을 지우는 함수. engine.js의 설명
+async function clearLibrary(removeNetworks) {
+  if (kifu) closeGame();
+  const done = await Promise.all([clearGames(), removeNetworks()]);
+  await refreshRecent();
+  notice = done.every(Boolean) ? "보관한 것을 모두 지웠어요." : "다 지우지 못했어요. 한 번 더 해 보세요.";
+  draw();
+}
 
 // ───────── 5. 기보 넘기기 ─────────
 
@@ -280,7 +293,7 @@ document.addEventListener("keydown", (event) => {
 // ───────── 8. 시작하기 ─────────
 
 setUpDiagram({ redraw: () => draw() });
-setUpPanel({ goTo, redraw: () => draw(), showBoard });
+setUpPanel({ goTo, redraw: () => draw(), showBoard, clearLibrary });
 setUpRecent({ openGame });
 drawHeader();
 draw();

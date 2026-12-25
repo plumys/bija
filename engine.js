@@ -85,6 +85,16 @@ async function forget(network) {
   await (await openStorage())?.delete(addressOf(network));
 }
 
+// 내려받아 둔 신경망을 모두 지운다. 지웠으면 true
+export async function removeNetworks() {
+  try {
+    await caches.delete(STORAGE);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ───────── 엔진 ─────────
 
 async function hasGraphicsChip() {

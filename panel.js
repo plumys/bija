@@ -3,7 +3,7 @@
 import { BLACK, WHITE } from "./rules.js";
 import { pointsText } from "./kifu.js";
 import { GRADES } from "./judge.js";
-import { DownloadError, Engine, EngineLost, NETWORKS, isDownloaded } from "./engine.js";
+import { DownloadError, Engine, EngineLost, NETWORKS, isDownloaded, removeNetworks } from "./engine.js";
 import { EngineChanged, Review } from "./review.js";
 import { Graph } from "./graph.js";
 import { keepAwake } from "./awake.js";
@@ -43,6 +43,7 @@ const BAD = ["blunder", "mistake", "slip"]; // 참고도를 보여 줄 등급
 let goTo;                // 다른 수로 옮긴다
 let redraw;              // 화면 전체를 다시 그린다. 그 안에서 drawPanel도 불린다
 let showBoard;           // 바둑판이 보이게 화면을 넘긴다
+let clearLibrary;        // 보던 기보를 닫고, 보관한 기보와 분석을 모두 지운다
 
 // ───────── 2. app.js가 부르는 것들 ─────────
 
@@ -374,7 +375,7 @@ function jumpTo(event) {
 }
 
 export function setUpPanel(callbacks) {
-  ({ goTo, redraw, showBoard } = callbacks);
+  ({ goTo, redraw, showBoard, clearLibrary } = callbacks);
 
   // 다른 앱으로 나가면 브라우저가 이 페이지를 닫아 버리기도 하므로, 나갈 때도 보관한다
   document.addEventListener("visibilitychange", () => {
@@ -384,7 +385,7 @@ export function setUpPanel(callbacks) {
   const openSettings = setUpSettings(settings, () => {
     checkSaved();
     redrawSoon();
-  });
+  }, () => clearLibrary(removeNetworks));
   element("open-settings").addEventListener("click", openSettings);
   element("analyze").addEventListener("click", () => {
     if (!review.running) return void analyze();
