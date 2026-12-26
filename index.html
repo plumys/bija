@@ -4,37 +4,52 @@
   <meta charset="utf-8">
   <!-- 아이폰 화면 너비에 맞추고, 화면 가장자리까지 쓰겠다는 뜻 -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#e9ecea" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#191c1b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
   <title>bija 바둑 복기</title>
   <!-- 홈 화면에 추가했을 때의 이름과 여는 방식, 그리고 아이콘 -->
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <!-- 글꼴 Pretendard. 화면에 나온 글자가 든 조각만 골라서 내려받는다 -->
+  <link rel="stylesheet" href="fonts/pretendard.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main>
     <header>
-      <h1 id="players">bija</h1>
+      <!-- 로고. 원과 네모만으로 그렸다. i와 j의 점은 바둑돌이다 -->
+      <h1 aria-label="bija">
+        <svg viewBox="0 -760 1483 950" aria-hidden="true">
+          <path fill="currentColor" d="M0 -760h150V0H0ZM562 -470h150V0h-150ZM774 -470h150V190h-150ZM1333 -470h150V0h-150Z"/>
+          <path fill="currentColor" d="M17 -235a245 245 0 1 0 490 0a245 245 0 1 0 -490 0ZM161 -235a100 100 0 1 1 200 0a100 100 0 1 1 -200 0Z"/>
+          <path fill="currentColor" d="M976 -235a245 245 0 1 0 490 0a245 245 0 1 0 -490 0ZM1122 -235a100 100 0 1 1 200 0a100 100 0 1 1 -200 0Z"/>
+          <circle cx="637" cy="-632" r="89" fill="currentColor"/>
+          <circle cx="849" cy="-632" r="89" fill="var(--accent)"/>
+        </svg>
+      </h1>
       <button id="open" type="button">기보 열기</button>
       <button id="open-settings" type="button">설정</button>
-      <div class="about">
-        <p id="info"></p>
-        <button id="close" type="button" hidden>기보 닫기</button>
-      </div>
       <!-- 아이폰에서는 sgf, gib를 골라 받게 하면 파일이 흐리게 보일 수 있어 종류를 정하지 않는다 -->
       <input id="file" type="file" hidden>
     </header>
 
-    <!-- 바둑판이 들어갈 자리. 줄과 돌은 board.js가 그린다 -->
-    <div class="table">
-      <svg id="board" role="img" aria-label="19줄 바둑판"></svg>
-      <!-- 방금 둔 수의 판정이나 안내. 악수면 참고도를 여는 단추도 나온다 -->
-      <div class="verdict">
-        <p id="message" aria-live="polite"></p>
-        <button id="diagram-toggle" type="button" hidden></button>
+    <!-- 열어 둔 기보의 두 사람과 결과, 덤, 규칙 -->
+    <div class="about" hidden>
+      <div>
+        <p id="players"></p>
+        <p id="info"></p>
       </div>
+      <button id="close" type="button" aria-label="기보 닫기">닫기</button>
+    </div>
+
+    <!-- 바둑판이 들어갈 자리. 줄과 돌은 board.js가 그린다 -->
+    <div class="table"><svg id="board" role="img" aria-label="19줄 바둑판"></svg></div>
+
+    <!-- 방금 둔 수의 판정이나 안내. 악수면 참고도를 여는 단추도 나온다 -->
+    <div class="verdict card">
+      <p id="message" aria-live="polite"></p>
+      <button id="diagram-toggle" type="button" hidden></button>
     </div>
 
     <div class="side">
@@ -47,26 +62,17 @@
         <div class="steps">
           <button id="replay" type="button">다시 보기</button>
           <button id="step-back" type="button">이전</button>
-          <button id="step-on" type="button">다음</button>
+          <button id="step-on" class="primary" type="button">다음</button>
         </div>
         <!-- 두 그림의 설명을 같은 자리에 겹쳐 두고 하나만 보인다. 그림을 바꾸어도 높이가 같아서 화면이 움직이지 않는다 -->
-        <div class="lessons">
+        <div class="lessons card">
           <div id="lesson-better"><p></p><small>작은 네모는 두 그림에서 주인이 달라지는 집이에요.</small></div>
           <div id="lesson-worse"><p></p><small>작은 네모는 두 그림에서 주인이 달라지는 집이에요.</small></div>
         </div>
       </section>
 
-      <div id="controls">
-        <div>
-          <p id="status"></p>
-          <p id="captured"></p>
-        </div>
-        <button id="undo" type="button">한 수 무르기</button>
-        <button id="count-toggle" type="button" hidden></button>
-      </div>
-
       <!-- 분석의 진행 상황. 할 일이 있을 때만 보인다. 내용은 panel.js가 채운다 -->
-      <section id="report" class="notice" aria-label="분석" hidden>
+      <section id="report" class="notice card" aria-label="분석" hidden>
         <p id="report-title"></p>
         <button id="analyze" type="button"></button>
         <progress id="progress" max="1" hidden></progress>
@@ -76,7 +82,7 @@
       <!-- 이 기기에 보관해 둔 기보들. 기보를 열면 감춘다. 줄은 recent.js가 game-row를 본떠 만든다 -->
       <section id="recent" aria-labelledby="recent-title" hidden>
         <h2 id="recent-title">최근 기보</h2>
-        <ul id="games"></ul>
+        <ul id="games" class="card"></ul>
         <template id="game-row">
           <li>
             <button type="button"><span></span><small></small></button>
@@ -85,34 +91,46 @@
         </template>
       </section>
 
-      <!-- 기보를 열었을 때만 보인다. 분석을 시작하면 슬라이더 대신 형세 그래프가,
+      <!-- 형세와 넘기는 단추. 분석을 시작하면 슬라이더 대신 형세 그래프가,
            처음과 끝 대신 이전 악수와 다음 악수가 나온다 -->
-      <div id="navigation" hidden>
-        <!-- 계가. 켜면 보인다. 폰에서는 슬라이더나 그래프의 자리를 대신 쓴다. 내용은 count-panel.js가 채운다 -->
-        <section id="count" aria-label="계가">
-          <div id="count-result">
-            <div id="count-black"><p>흑 <strong></strong></p><ul></ul></div>
-            <div id="count-white"><p>백 <strong></strong></p><ul></ul></div>
-            <div id="count-rate">
-              <span>승률 <span id="rate-black"></span></span>
-              <span class="bar"><span id="rate-bar"></span></span>
-              <span id="rate-white"></span>
+      <div id="navigation">
+        <div class="card">
+          <div id="controls">
+            <div>
+              <p id="status"></p>
+              <p id="captured"></p>
             </div>
+            <button id="undo" type="button">한 수 무르기</button>
+            <button id="count-toggle" type="button" hidden></button>
           </div>
-          <div id="count-notice" class="notice">
-            <p></p>
-            <button id="count-go" class="primary" type="button"></button>
-            <progress max="1" hidden></progress>
-            <p></p>
-          </div>
-        </section>
-        <input id="slider" type="range" min="0" step="1" aria-label="몇 번째 수">
-        <svg id="graph" role="img" aria-label="형세 그래프. 가로는 수순, 세로는 집 차이" hidden></svg>
-        <div class="steps">
+
+          <!-- 계가. 켜면 보인다. 폰에서는 슬라이더나 그래프의 자리를 대신 쓴다. 내용은 count-panel.js가 채운다 -->
+          <section id="count" aria-label="계가">
+            <div id="count-result">
+              <div id="count-black"><p>흑 <strong></strong></p><ul></ul></div>
+              <div id="count-white"><p>백 <strong></strong></p><ul></ul></div>
+              <div id="count-rate">
+                <span>승률 <span id="rate-black"></span></span>
+                <span class="bar"><span id="rate-bar"></span></span>
+                <span id="rate-white"></span>
+              </div>
+            </div>
+            <div id="count-notice" class="notice">
+              <p></p>
+              <button id="count-go" class="primary" type="button"></button>
+              <progress max="1" hidden></progress>
+              <p></p>
+            </div>
+          </section>
+          <input id="slider" type="range" min="0" step="1" aria-label="몇 번째 수">
+          <svg id="graph" role="img" aria-label="형세 그래프. 가로는 수순, 세로는 집 차이" hidden></svg>
+        </div>
+        <div id="walk" class="steps">
           <button id="first" type="button">처음</button>
           <button id="previous-bad" type="button" hidden>이전 악수</button>
-          <button id="previous" type="button">이전</button>
-          <button id="next" type="button">다음</button>
+          <button id="previous" type="button" aria-label="이전 수"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <p id="place"></p>
+          <button id="next" type="button" aria-label="다음 수"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           <button id="next-bad" type="button" hidden>다음 악수</button>
           <button id="last" type="button">끝</button>
         </div>
@@ -131,7 +149,7 @@
           <button id="grade-slip" type="button">아쉬운 수 <strong>0</strong></button>
           <button id="grade-good" type="button">좋은 수 <strong>0</strong></button>
         </div>
-        <ol id="moves"></ol>
+        <ol id="moves" class="card"></ol>
         <p id="nothing" hidden></p>
         <p id="summary" hidden></p>
       </section>
@@ -159,7 +177,7 @@
         <small>최근 기보와 분석, 신경망을 지워요. 신경망은 다음에 분석할 때 다시 받아요.</small>
       </fieldset>
       <button class="primary">닫기</button>
-      <p>바둑 엔진: katago-web, KataGo · <a href="engine/THIRD_PARTY_NOTICES.txt" target="_blank">라이선스</a></p>
+      <p>바둑 엔진: katago-web, KataGo · <a href="engine/THIRD_PARTY_NOTICES.txt" target="_blank">라이선스</a><br>글꼴: Pretendard · <a href="fonts/LICENSE.txt" target="_blank">라이선스</a></p>
     </form>
   </dialog>
   <script type="module" src="app.js"></script>

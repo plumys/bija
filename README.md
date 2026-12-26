@@ -7,7 +7,7 @@
 1. https://plumys.github.io/bija/ 를 엽니다.
 2. ‘기보 열기’로 SGF나 타이젬 GIB 파일을 고릅니다.
 3. ‘분석 시작’을 누릅니다. 처음 한 번은 신경망 파일(38MB)을 내려받습니다.
-4. ‘다음 악수’로 악수를 찾아가고, ‘참고도’로 더 좋은 수순과 악수가 나쁜 까닭을 봅니다.
+4. ‘다음 악수’로 악수를 찾아가고, ‘참고도 보기’로 더 좋은 수순과 악수가 나쁜 까닭을 봅니다.
 5. ‘계가’를 누르면 지금 보는 장면에서 흑과 백이 몇 집일지 세어 줍니다. 분석하기 전에도 됩니다.
 
 계가할 때 바둑판에 나오는 큰 네모는 확정가, 작은 네모는 아직 바뀔 수 있는 세력집입니다.
@@ -38,3 +38,7 @@
 [KataGo](https://github.com/lightvector/KataGo)의 신경망
 ([KataGo Neural Network License](https://katagotraining.org/network_license/), CC0)을 사용합니다.
 라이선스 전문은 [THIRD_PARTY_NOTICES.txt](engine/THIRD_PARTY_NOTICES.txt)에 있습니다.
+
+글꼴은 [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9(SIL Open Font License 1.1)이고,
+`fonts` 폴더의 글꼴 파일은 고치지 않은 원본입니다. 라이선스는 [LICENSE.txt](fonts/LICENSE.txt)에 있습니다.
+로고는 글꼴을 쓰지 않고 원과 네모로 직접 그린 것입니다.

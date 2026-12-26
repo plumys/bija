@@ -41,10 +41,17 @@ export function markIcon(grade) {
   return icon;
 }
 
-// 바둑판에 놓인 네모와 똑같이 보이도록 바탕도 나무색으로 칠한다
+// 이름 앞에 놓는 돌
+export function stoneIcon(color) {
+  const icon = makeIcon();
+  addShape(icon, "circle", { cx: 0, cy: 0, r: 7, class: color });
+  return icon;
+}
+
+// 바둑판에 놓인 네모와 똑같이 보이도록 바탕도 바둑판의 색으로 칠한다
 export function squareIcon(color, size) {
   const icon = makeIcon();
-  addShape(icon, "rect", { x: -8, y: -8, width: 16, height: 16, rx: 3, class: "wood" });
+  addShape(icon, "rect", { x: -8, y: -8, width: 16, height: 16, rx: 3, class: "tile" });
   addSquare(icon, color, 0, 0, size);
   return icon;
 }

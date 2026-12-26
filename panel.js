@@ -70,20 +70,23 @@ export function closeReview() {
 }
 
 // 방금 둔 수(number번째)의 판정. 판정이 없으면 null
-//   texts    ["백 악수 · 6.3집 손해", "승률 58% → 31%"]. 자리가 좁으면 이 단위로 줄을 바꾼다
+//   name, headline, detail  "백 악수", "6.3집 손해", "승률 58% → 31%". name은 없을 수도 있다
 //   studied  참고도를 보여 줄 수 있으면 true
 export function verdictAt(number) {
   if (number === 0 && review?.isFinished(settings.limits)) {
     const hasBad = [...judged.values()].some((item) => item.grade === "blunder" || item.grade === "mistake");
-    return { grade: null, texts: ["분석이 끝났어요.", hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!"], studied: false };
+    return { grade: null, headline: "분석이 끝났어요", detail: hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!", studied: false };
   }
   const item = judged.get(number);
-  if (!item) return null;
+  // 분석을 시작했으면 늘 무언가를 적는다. 그래야 수를 넘길 때 아래쪽이 위아래로 움직이지 않는다
+  if (!item) return review?.started ? { grade: null, headline: number === 0 ? "처음 장면" : `${number}수`, detail: number === 0 ? "‘>’를 누르면 한 수씩 넘어가요." : "아직 읽지 않은 수예요.", studied: false } : null;
   const { move, grade } = item;
-  const name = [colorName(move.color), grade && GRADES[grade], move.pass && "한 수 쉼"].filter(Boolean).join(" ");
+  const name = [colorName(move.color), grade ? GRADES[grade] : !move.pass && `${number}수`, move.pass && "한 수 쉼"].filter(Boolean).join(" ");
   return {
     grade,
-    texts: [`${name} · ${lossText(item)}`, `승률 ${ratesText(item)}`],
+    name,
+    headline: lossText(item),
+    detail: `승률 ${ratesText(item)}`,
     studied: BAD.includes(grade) && canStudy(review.readings, number),
   };
 }
@@ -200,7 +203,8 @@ export function drawPanel(number) {
   index = number;
   const started = Boolean(review?.started);
   const set = (hidden, ...ids) => ids.forEach((id) => element(id).toggleAttribute("hidden", hidden));
-  set(started, "slider", "first", "last");
+  set(started || !review, "slider");
+  set(started, "first", "last");
   set(!started, "graph", "previous-bad", "next-bad", "found");
   set(!review, "report");
   if (review) drawReport();

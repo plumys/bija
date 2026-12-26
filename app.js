@@ -6,7 +6,7 @@ import { isCounting, switchCount } from "./count-panel.js";
 import { closeDiagram, diagramView, drawDiagramPanel, goToStep, openDiagram, setUpDiagram } from "./diagram.js";
 import { clearGames, forgetPlace, gameId, lastPlace, loadAnalysis, rememberPlace, saveGame } from "./library.js";
 import { refreshRecent, setUpRecent } from "./recent.js";
-import { markIcon } from "./svg.js";
+import { markIcon, stoneIcon } from "./svg.js";
 
 // ───────── 1. 기억하기: 국면을 순서대로 쌓아 둔다 ─────────
 
@@ -59,56 +59,81 @@ function draw(point = null) {
   screen.classList.toggle("counting", isCounting());
   drawMessage(verdict);
   toggle.hidden = !view && !verdict?.studied;
-  toggle.textContent = view ? "실전으로" : "참고도";
+  toggle.textContent = view ? "실전으로" : "참고도 보기";
   toggle.classList.toggle("primary", !view);
   drawText();
   drawPanel(index);
   drawDiagramPanel();
 }
 
-// 바둑판 아래의 글. 판정은 자리가 좁으면 조각(texts) 단위로 줄을 바꾼다.
+// 바둑판 아래의 글. 판정은 누구의 어떤 수인지, 몇 집 손해인지, 승률이 어떻게 바뀌었는지를 한 줄씩 적는다.
 function drawMessage(verdict) {
-  const texts = notice ? [notice] : verdict?.texts ?? [passText()];
-  const mark = !notice && verdict?.grade ? [markIcon(verdict.grade)] : [];
-  element("message").replaceChildren(...mark, ...texts.flatMap((text) => {
-    const span = document.createElement("span");
-    span.textContent = text;
-    return [span, " "];
-  }));
+  const said = notice || (kifu ? "" : guideText());
+  const make = (tag, ...parts) => {
+    const part = document.createElement(tag);
+    part.append(...parts);
+    return [part, " "];
+  };
+  const message = element("message");
+  message.className = said || !verdict?.grade ? "" : verdict.grade === "good" ? "good" : "bad";
+  if (said) message.replaceChildren(said);
+  else if (verdict) {
+    const { grade, name, headline, detail } = verdict;
+    message.replaceChildren(
+      ...(name ? make("span", ...(grade ? [markIcon(grade)] : []), name) : []),
+      ...make("strong", headline),
+      ...make("small", detail),
+    );
+  } else message.replaceChildren();
+  document.querySelector(".verdict").hidden = !said && !verdict; // 분석하기 전에는 적을 것이 없다
 }
 
-// 마지막 수가 한 수 쉰 것이면 그렇다고 알려 준다. 바둑판에는 아무것도 보이지 않기 때문이다.
-function passText() {
+// 기보 없이 직접 두어 볼 때의 안내
+function guideText() {
+  return index === 0 ? "기보를 열거나 직접 두어 보세요." : `${colorName(nextColor())} 차례예요.`;
+}
+
+// 방금 둔 수. 한 수 쉬면 바둑판에는 아무것도 보이지 않으므로 그렇다고 적는다.
+function moveText() {
   const { lastMove } = current();
-  return lastMove?.pass ? `${colorName(lastMove.color)} 한 수 쉼` : null;
+  if (!lastMove) return "처음 장면";
+  return `${colorName(lastMove.color)} ${lastMove.pass ? "한 수 쉼" : `${index}수`}`;
 }
 
 function drawText() {
   const { captured } = current();
   const end = positions.length - 1;
-  const place = kifu ? `${index} / ${end}수` : `${index}수`;
   const turn = kifu && index === end ? "끝" : `${colorName(nextColor())} 차례`;
-  element("status").textContent = [place, situationAt(index)].filter(Boolean).join(" · ");
+  element("status").textContent = situationAt(index) || moveText(); // 아직 읽지 않은 장면이면 형세를 모른다
+  element("place").replaceChildren(...placeParts(index, end));
   element("captured").textContent = `${turn} · 따낸 돌 흑 ${captured[BLACK]} 백 ${captured[WHITE]}`;
 
-  element("controls").hidden = !kifu && index === 0; // 돌을 하나도 두지 않았으면 알려 줄 것도 무를 것도 없다
+  element("navigation").hidden = !kifu && index === 0; // 돌을 하나도 두지 않았으면 알려 줄 것도 무를 것도 없다
   element("undo").hidden = Boolean(kifu);
-  element("close").hidden = !kifu;
-  element("navigation").hidden = !kifu;
+  element("walk").hidden = !kifu;
   slider.max = end;
   slider.value = index;
   element("first").disabled = element("previous").disabled = index === 0;
   element("next").disabled = element("last").disabled = index === end;
 }
 
+// "88 / 118수". 지금 보는 수를 굵게 적는다
+function placeParts(number, end) {
+  const strong = document.createElement("strong");
+  strong.textContent = number;
+  return [strong, ` / ${end}수`];
+}
+
 // 기보의 대국자와 덤, 규칙, 결과를 위쪽에 보여 준다.
 function drawHeader() {
-  if (!kifu) {
-    element("players").textContent = "bija";
-    element("info").textContent = "기보를 열거나 직접 두어 보세요.";
-    return;
-  }
-  element("players").textContent = playersText(kifu).join("\n");
+  document.querySelector(".about").hidden = !kifu;
+  element("open").classList.toggle("primary", !kifu);
+  if (!kifu) return void element("players").replaceChildren();
+  element("players").replaceChildren(...playersText(kifu).flatMap((text, i) => {
+    const player = document.createElement("span");
+    player.append(stoneIcon(i === 0 ? "black" : "white"), text);
+    return [player, " "];
+  }));
   const rules = { korean: "한국룰", japanese: "일본룰", chinese: "중국룰" };
   const blackSetup = kifu.setup.filter((stone) => stone.color === BLACK).length;
   element("info").textContent = [
@@ -240,8 +265,8 @@ function goTo(number) {
   draw();
 }
 
-// 바둑판이 화면 밖에 있으면 보이는 곳까지 화면을 넘긴다. end를 주면 거기까지 함께 보이게 한다.
-function showBoard(end = boardSvg) {
+// 바둑판부터 end까지 한눈에 보이지 않으면 바둑판이 맨 위에 오게 화면을 넘긴다.
+function showBoard(end = element("navigation")) {
   const { top } = boardSvg.getBoundingClientRect();
   const { bottom } = end.getBoundingClientRect();
   if (top < 0 || bottom > innerHeight) boardSvg.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -283,7 +308,7 @@ toggle.addEventListener("click", (event) => {
 function toggleCount() {
   switchCount(!isCounting());
   draw();
-  if (isCounting()) showBoard(element("navigation"));
+  if (isCounting()) showBoard();
 }
 
 element("count-toggle").addEventListener("click", (event) => {

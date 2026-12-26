@@ -69,7 +69,7 @@ export function drawDiagramPanel() {
     tabs[key].setAttribute("aria-pressed", key === name);
     const box = element(`lesson-${key}`);
     const [words, legend] = box.children;
-    words.textContent = lesson[key].text;
+    words.replaceChildren(...lessonParts(lesson[key]));
     legend.hidden = lesson[key].squares.length === 0;
     box.classList.toggle("behind", key !== name);
   }
@@ -77,6 +77,15 @@ export function drawDiagramPanel() {
   element("step-back").disabled = step === 0;
   element("step-on").disabled = step === last;
   element("replay").disabled = last === 0;
+}
+
+// 설명에서 결론 문장만 굵게 따로 적는다
+function lessonParts({ text, point }) {
+  if (!point) return [text];
+  const [before, after] = text.split(point);
+  const strong = document.createElement("strong");
+  strong.textContent = point;
+  return [before, strong, after];
 }
 
 export function setUpDiagram(callbacks) {

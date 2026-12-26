@@ -1,34 +1,10 @@
 <!-- 앱 아이콘의 원본. icon-180.png, icon-192.png, icon-512.png은 이 그림을 그 크기로 저장한 것이다.
-     파란 점은 바둑판에서 ‘좋은 수’를 나타내는 표시와 같다. -->
+     로고의 b이고, 속의 파란 점은 바둑판에서 ‘좋은 수’를 나타내는 표시와 같다. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ebc67f"/>
-      <stop offset="1" stop-color="#d9ae5f"/>
-    </linearGradient>
-    <radialGradient id="black" cx="0.36" cy="0.3" r="0.75">
-      <stop offset="0" stop-color="#5a6063"/>
-      <stop offset="0.45" stop-color="#24282a"/>
-      <stop offset="1" stop-color="#101213"/>
-    </radialGradient>
-    <radialGradient id="white" cx="0.36" cy="0.3" r="0.8">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.6" stop-color="#f6f5f0"/>
-      <stop offset="1" stop-color="#d6d3c8"/>
-    </radialGradient>
-  </defs>
-
-  <!-- 바둑판 -->
-  <rect width="512" height="512" fill="url(#wood)"/>
-  <path d="M156 0V512M356 0V512M0 156H512M0 356H512" stroke="#4a3617" stroke-width="9"/>
-
-  <!-- 흑돌과 백돌. 뒤의 어두운 동그라미는 그림자 -->
-  <circle cx="156" cy="363" r="98" fill="#4a3617" opacity="0.35"/>
-  <circle cx="156" cy="356" r="98" fill="url(#black)"/>
-  <circle cx="356" cy="163" r="98" fill="#4a3617" opacity="0.35"/>
-  <circle cx="356" cy="156" r="98" fill="url(#white)"/>
-
-  <!-- 더 좋은 자리 -->
-  <circle cx="356" cy="356" r="54" fill="#ffffff"/>
-  <circle cx="356" cy="356" r="41" fill="#2370cd"/>
+  <rect width="512" height="512" fill="#ffffff"/>
+  <g transform="translate(129.2 443.5) scale(0.5)" fill="#111113">
+    <path d="M0 -760h150V0H0Z"/>
+    <path d="M17 -235a245 245 0 1 0 490 0a245 245 0 1 0 -490 0ZM161 -235a100 100 0 1 1 200 0a100 100 0 1 1 -200 0Z"/>
+    <circle cx="261" cy="-235" r="66" fill="#3056d3"/>
+  </g>
 </svg>

@@ -10,7 +10,7 @@ import { explain } from "./teacher.js";
 // missed, waiting      teacher.js의 설명
 // 돌려주는 것
 //   real           실전에서 둔 수에 등급을 더한 것
-//   better, worse  수순(variation.js)에 설명(text)과 그림에 표시할 것을 더한 것
+//   better, worse  수순(variation.js)에 설명(text)과 그 결론(point), 그림에 표시할 것을 더한 것
 //     triangles  설명에서 △라고 부른 돌들 [{ x, y, color }]
 //     squares    설명에서 말한 곳이 누구 집이 될지 [{ x, y, color }]
 export function makeLesson({ positions, readings, owners, item, next, missed, waiting }) {
@@ -20,11 +20,12 @@ export function makeLesson({ positions, readings, owners, item, next, missed, wa
   const leads = { before: readings[number - 1].lead, after: readings[number].lead };
   const texts = explain({ item, study, reasons, leads, next, missed, waiting });
   const makeDiagram = (name) => {
-    const { text, stones, areas } = texts[name];
+    const { text, point, stones, areas } = texts[name];
     const { board } = study[name].positions[0];
     return {
       ...study[name],
       text,
+      point,
       triangles: stones.map(({ x, y }) => ({ x, y, color: board[y][x] })),
       squares: areas.length > 0 ? markLand(study[name], owners[name], areas) : [],
     };

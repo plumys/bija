@@ -4,10 +4,10 @@
 
 import { addMark, addShape } from "./svg.js";
 
-const LEFT = 48;    // 눈금 이름이 들어갈 왼쪽 여백
-const RIGHT = 12;
-const TOP = 10;
-const BOTTOM = 22;  // 수순이 들어갈 아래 여백
+const LEFT = 42;    // 눈금 이름이 들어갈 왼쪽 여백
+const RIGHT = 8;
+const TOP = 8;
+const BOTTOM = 8;
 const NEAR = 14;    // 표시에서 이만큼 가까운 곳을 누르면 그 수로 간다
 const SHAKE = 4;    // 손가락이 이만큼은 움직여야 끄는 것으로 본다
 
@@ -50,11 +50,7 @@ export class Graph {
     for (let lead = bottom; lead <= top; lead += step) {
       addShape(svg, "line", { x1: LEFT, x2: width - RIGHT, y1: y(lead), y2: y(lead), class: lead === 0 ? "graph-base" : "graph-grid" });
       const name = lead === 0 ? "0" : `${lead > 0 ? "흑" : "백"} ${Math.abs(lead)}`;
-      addShape(svg, "text", { x: LEFT - 7, y: y(lead) + 4, class: "graph-text graph-lead" }, name);
-    }
-    const every = pickStep(end, 6);
-    for (let number = every; number <= end; number += every) {
-      addShape(svg, "text", { x: x(number), y: height - 5, class: "graph-text graph-number" }, `${number}`);
+      addShape(svg, "text", { x: LEFT - 7, y: y(lead) + 4, class: "graph-text" }, name);
     }
 
     // 읽은 곳까지의 선. 기준선과의 사이는 옅게 칠한다.
@@ -66,7 +62,7 @@ export class Graph {
     }
 
     // 지금 보고 있는 곳
-    addShape(svg, "line", { x1: x(index), x2: x(index), y1: TOP - 4, y2: height - BOTTOM + 4, class: "graph-now" });
+    addShape(svg, "line", { x1: x(index), x2: x(index), y1: 0, y2: height, class: "graph-now" });
 
     this.places = marks.map(({ number, grade }) => ({ number, grade, x: x(number), y: y(readings[number].lead) }));
     for (const place of this.places) addMark(svg, place.grade, place.x, place.y);

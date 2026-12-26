@@ -37,6 +37,7 @@ export function countText(count) {
 //   text    설명
 //   stones  설명에서 △라고 부른 돌들 [{ x, y }]
 //   areas   설명에서 말한 곳들. reasons.areas 가운데서 고른 것
+//   point   설명 가운데 결론. 형세가 어떻게 되는지 말하는 문장. 없으면 null
 export function explain({ item, study, reasons, leads, next, missed, waiting }) {
   const { color } = item.move;
   const me = nameOf(color);
@@ -51,24 +52,27 @@ export function explain({ item, study, reasons, leads, next, missed, waiting }) 
     !item.checked && "빠르게 읽고 찾은 수순이라 틀릴 수도 있어요.",
     waiting && "분석을 마치면 까닭도 찾아볼 수 있어요.",
   ];
-  const say = (fact, sentences) => ({
+  const say = (fact, point, sentences) => ({
+    point,
     text: [...sentences, ...notes].filter(Boolean).join(" "),
     stones: fact?.stones ?? [],
     areas: fact?.area ? [fact.area] : [],
   });
+  const instead = insteadText(side * leads.before, me);
+  const change = changeText(side * leads.before, side * leads.after, me, foe);
   const lessons = {
-    better: say(better, [
+    better: say(better, instead, [
       adviceText(item.move, best, me),
       better ? betterText(better, me, foe) : best && hintText(worse, reasons, me, foe),
       cost && `대신 ${cost.zone}에서는 ${foe}도 얻는 것이 있어요.`,
-      insteadText(side * leads.before, me),
+      instead,
     ]),
-    worse: say(worse, [
+    worse: say(worse, change, [
       answer ? worseText(worse, me, foe) : `${foe}이 따로 받지 않아도 손해예요.`,
       wastedText(reasons.wasted, me, foe),
       reasons.shared && `1은 ${me}이 먼저 두었어야 할 자리예요.`,
       nextText(next, answer, foe, missed),
-      changeText(side * leads.before, side * leads.after, me, foe),
+      change,
     ]),
   };
   if (cost) lessons.better.areas.push(cost);

@@ -5,7 +5,7 @@ import { LAND, addMark, addShape, addSquare } from "./svg.js";
 
 const CELL = 20;      // 줄과 줄 사이 간격
 const MARGIN = 13;    // 바둑판 가장자리 여백
-const STONE = 9.6;    // 돌의 반지름
+const STONE = 9.5;    // 돌의 반지름
 const FULL = CELL * (SIZE - 1) + MARGIN * 2;
 
 // 몇 번째 줄인지를 그림 속 위치로 바꾼다.
@@ -36,6 +36,7 @@ export function drawBoard(svg, position, { grade = null, preview = null, land = 
     addLine(start, toPosition(i), end, toPosition(i), "line");
     addLine(toPosition(i), start, toPosition(i), end, "line");
   }
+  addShape(svg, "rect", { x: start, y: start, width: end - start, height: end - start, class: "edge" });
 
   // 화점 9개
   for (const y of [3, 9, 15]) {

@@ -1,34 +1,34 @@
-/* 색 이름표: 여기만 바꾸면 전체 색이 바뀐다 */
+/* 색 이름표: 여기만 바꾸면 전체 색이 바뀐다. 흰색, 회색, 검정에 두 색만 더 쓴다 */
 :root {
   color-scheme: light dark;
-  --page: #e9ecea;
-  --text: #1d2321;
-  --soft-text: #56605b;    /* 덜 중요한 글자 */
-  --button: #ffffff;
-  --button-line: #b9c1bd;
-  --hairline: #ccd3cf;     /* 그래프 눈금선, 목록 사이의 선 */
-  --accent: #2f7d6b;       /* 가장 중요한 단추와 그래프의 선 */
+  --page: #f4f4f5;
+  --card: #ffffff;         /* 바탕 위의 상자와 단추 */
+  --fill: #f0f0f2;         /* 상자 안의 단추 */
+  --track: #e5e5e8;        /* 고르는 단추들의 바탕, 진행 막대의 빈 곳 */
+  --text: #111113;
+  --soft-text: #66666e;    /* 덜 중요한 글자 */
+  --hairline: #e7e7ea;     /* 그래프 눈금선, 목록 사이의 선 */
+  --accent: #3056d3;       /* 로열블루: 가장 중요한 단추, 좋은 수 */
   --on-accent: #ffffff;    /* 그 단추 위의 글자 */
-  --bad: #c1272d;          /* 악수 */
-  --good: #2370cd;         /* 좋은 수 */
-  --wood: #e0b86c;
-  --line: #4a3617;
+  --good: #3056d3;         /* 좋은 수를 말하는 글자와 표시 */
+  --bad: #d3202b;          /* 악수 */
+  --board-color: #ffffff;
 }
 
-/* 아이폰이 다크 모드일 때 */
+/* 다크 모드일 때. 바둑판은 흑돌이 묻히지 않게 밝은 회색으로 둔다 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #191c1b;
-    --text: #e6eae8;
-    --soft-text: #a3ada8;
-    --button: #2a2f2d;
-    --button-line: #4a524e;
-    --hairline: #363c39;
-    --accent: #58ad98;
-    --on-accent: #10201b;
-    --bad: #ea5a57;
-    --good: #3f94ee;
-    --wood: #cfa65c;
+    --page: #0e0e10;
+    --card: #1b1b1e;
+    --fill: #2a2a2e;
+    --track: #2a2a2e;
+    --text: #f2f2f4;
+    --soft-text: #a0a0a8;
+    --hairline: #303035;
+    --accent: #456ae4;
+    --good: #8da6ff;
+    --bad: #ff6b68;
+    --board-color: #d6d6da;
   }
 }
 
@@ -36,13 +36,17 @@
 [hidden] { display: none !important; }
 
 /* 맨 위에서 당겨도 새로 고침이 되지 않게. 하던 분석이 멈춘다 */
-html { overscroll-behavior-y: none; }
+html {
+  overscroll-behavior-y: none;
+  scroll-padding-bottom: 64px; /* 키보드로 고른 단추가 아래에 붙은 단추 줄에 가리지 않게 */
+}
 
 body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family: "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums; /* 숫자가 바뀌어도 글자가 흔들리지 않게 */
   word-break: keep-all;               /* 낱말 가운데서 줄이 바뀌지 않게 */
   overflow-wrap: anywhere;
@@ -51,48 +55,53 @@ body {
 /* ───────── 배치 ───────── */
 
 main {
-  --gap: 10px;
-  --verdict: 46px; /* 바둑판 아래 판정이 들어갈 자리의 높이 */
-  --graph: clamp(112px, 16svh, 128px); /* 그래프의 높이. 폰에서는 넘기는 단추까지 한 화면에 들어오게 조금 낮춘다 */
+  --gap: 8px;
+  --edge: 8px;    /* 화면 가장자리와의 사이 */
+  --graph: 98px; /* 그래프의 높이. 계가의 숫자판도 이 자리에 들어간다 */
   --board: min(100%, 640px, max(260px, calc(100svh - 250px)));
   min-height: 100dvh;
   /* 노치와 아래쪽 홈 막대를 피해서 배치 */
-  padding: calc(env(safe-area-inset-top) + 12px)
-           calc(env(safe-area-inset-right) + 6px)
+  padding: calc(env(safe-area-inset-top) + 6px)
+           calc(env(safe-area-inset-right) + var(--edge))
            calc(env(safe-area-inset-bottom) + 12px)
-           calc(env(safe-area-inset-left) + 6px);
+           calc(env(safe-area-inset-left) + var(--edge));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* 위쪽에 붙여서, 아래쪽 내용이 바뀌어도 바둑판이 움직이지 않게 한다 */
   align-content: start;
   justify-items: center;
   gap: var(--gap);
 }
 
-header, .table, .side { width: min(100%, 640px); }
+main > * { width: min(100%, 640px); }
 
-.table, .side {
+.table { display: grid; justify-items: center; }
+
+.side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
 }
 
-.table { justify-items: center; }
-.side { padding: 0 10px; }
+/* 바탕 위에 얹은 상자 */
+.card {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card);
+}
 
 /* 참고도는 내용이 짧다. 화면을 넘겨 둔 만큼(app.js가 알려 준다) 자리를 남겨 두어야 바둑판이 내려오지 않는다 */
 .studying { min-height: calc(100lvh + var(--scrolled)); }
 
-/* 가로로 눕힌 폰은 바둑판이 작으므로 판정도 작게 적는다 */
-@media (max-height: 420px) {
-  main { --verdict: 38px; }
-}
-
 /* 가로로 넓은 화면: 왼쪽에 바둑판, 오른쪽에 나머지 */
 @media (orientation: landscape) and (min-width: 700px) {
   main {
-    /* 바둑판과 그 아래 판정이 화면 높이에 꼭 맞게. 오른쪽에는 적어도 340px를 남긴다 */
-    --board: min(860px, 100svh - 24px - var(--verdict) - var(--gap), 100vw - 380px);
+    --edge: 16px;
+    --header: 52px;
+    /* 바둑판이 로고 아래의 화면 높이에 꼭 맞게. 오른쪽에는 적어도 340px를 남긴다 */
+    --board: min(860px, 100svh - 34px - var(--header), 100vw - 392px);
     grid-template-columns: var(--board) minmax(340px, 400px);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     align-items: start;
     justify-content: center;
     column-gap: 20px;
@@ -100,59 +109,100 @@ header, .table, .side { width: min(100%, 640px); }
 
   .studying { min-height: 100dvh; } /* 바둑판이 늘 그 자리에 있으니 설명이 보이게 맨 위로 올라간다 */
 
+  main > *, header { width: 100%; }
+
+  /* 로고가 있는 줄도 바둑판과 함께 늘 그 자리에 있다. 목록은 그 뒤로 지나간다 */
+  header {
+    grid-column: 1 / -1;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: calc(-6px - env(safe-area-inset-top)) 0 -8px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    padding-bottom: 8px;
+    background: var(--page);
+  }
+
   .table {
-    grid-area: 1 / 1 / span 2;
+    grid-area: 2 / 1 / span 3;
     /* 목록이 길어 화면을 넘겨도 바둑판은 그 자리에 있게 */
     position: sticky;
-    top: calc(env(safe-area-inset-top) + 12px);
-    width: 100%;
+    top: calc(env(safe-area-inset-top) + 6px + var(--header));
   }
+
+  .about, .verdict, .side { grid-column: 2; }
 }
 
+/* 가로로 눕힌 폰은 높이가 아까우므로 로고도 오른쪽으로 보낸다 */
+@media (orientation: landscape) and (min-width: 700px) and (max-height: 500px) {
+  main { --header: 6px; --board: min(100svh - 24px, 100vw - 392px); }
+  header { grid-column: 2; position: static; margin: 0; padding-block: 0; }
+  .table { grid-row: 1 / span 4; }
+}
+
+/* ───────── 맨 위 ───────── */
+
 header {
-  padding: 0 10px;
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
+  padding-left: 6px;
 }
 
-header button { padding: 0 14px; }
+h1 { margin: 0; line-height: 0; }
+h1 svg { height: 31px; } /* j가 아래로 내려온 만큼 글자는 이보다 작다 */
 
-#players {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.35;
-  white-space: pre-line; /* 흑과 백의 이름을 한 줄씩 */
+header button {
+  padding: 0 15px;
+  background: var(--card);
+  font-size: 15px;
 }
 
 .about {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 0 0 0 6px;
 }
 
+.about p { margin: 0; }
+
+#players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+#players .mark { margin-right: 5px; vertical-align: -2.5px; }
+
 #info {
-  margin: 0;
-  font-size: 15px;
+  margin-top: 1px;
+  color: var(--soft-text);
+  font-size: 14px;
 }
 
 #close {
   flex-shrink: 0;
-  min-height: 34px;
-  padding: 0 12px;
+  padding: 0 15px;
+  background: none;
+  color: var(--soft-text);
   font-size: 15px;
 }
+
+/* ───────── 바둑판과 판정 ───────── */
 
 #board {
   display: block;
   width: var(--board);
   aspect-ratio: 1;
-  background: var(--wood);
-  border-radius: 4px;
-  scroll-margin-top: calc(env(safe-area-inset-top) + 8px);
+  background: var(--board-color);
+  border-radius: 12px;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 4px);
   /* 바둑판을 누를 때 화면이 움직이거나 글자가 선택되지 않게 */
   touch-action: none;
   user-select: none;
@@ -164,38 +214,36 @@ header button { padding: 0 14px; }
 /* 기보를 볼 때는 두지 않으므로, 바둑판 위에서도 화면을 넘길 수 있게 한다 */
 .reading #board { touch-action: auto; }
 
-/* 판정과 참고도 단추. 안내가 없을 때도 자리를 비워 두어 아래쪽이 위아래로 움직이지 않게 한다 */
 .verdict {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: var(--verdict);
-  padding: 0 10px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 #message {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 12px;
   margin: 0;
   font-size: 16px;
-  line-height: calc(var(--verdict) / 2);
+  line-height: 1.4;
 }
 
-/* 등급 표시는 앞에 두고, 줄이 바뀌어도 글자는 글자끼리 맞춘다 */
-#message:has(.mark) { padding-left: 23px; }
-#message .mark { position: absolute; left: 0; top: calc(var(--verdict) / 4 - 8px); }
+#message > * { display: block; line-height: 18px; }
+#message > span { font-size: 14px; font-weight: 600; }
+#message > strong { font-size: 22px; font-weight: 700; line-height: 26px; letter-spacing: -0.02em; }
+#message > small { color: var(--soft-text); font-size: 14px; }
+#message .mark { margin-right: 5px; vertical-align: -3px; }
+#message.bad > span { color: var(--bad); }
+#message.good > span { color: var(--good); }
 
-#diagram-toggle { min-width: 98px; min-height: 0; height: calc(var(--verdict) - 4px); padding: 0 12px; }
+/* 분석한 뒤에는 늘 세 줄만큼 자리를 두어, 수를 넘겨도 아래쪽이 위아래로 움직이지 않게 한다 */
+.reading .verdict { min-height: 72px; padding-block: 5px; }
 
-@media (max-height: 420px) {
-  .verdict { padding: 0; }
-  #message { font-size: 14px; }
-  #diagram-toggle { min-width: 78px; font-size: 15px; }
-}
+#diagram-toggle { flex-shrink: 0; min-width: 118px; height: 48px; }
+
+/* ───────── 형세와 넘기는 단추 ───────── */
+
+#navigation, #navigation .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#navigation .card { gap: 4px; padding-block: 8px; }
 
 #controls {
   display: flex;
@@ -204,30 +252,18 @@ header button { padding: 0 14px; }
   gap: 12px;
 }
 
-#controls button { flex-shrink: 0; }
-#count-toggle { min-width: 98px; padding: 0 10px; } /* 바로 위의 참고도 단추와 너비를 맞춘다 */
-
-#status {
-  margin: 0;
-  font-size: 17px;
-}
-
-#captured {
-  margin: 4px 0 0;
-  font-size: 15px;
-}
-
-#navigation {
-  display: grid;
-  gap: 8px;
-}
+#controls p { margin: 0; line-height: 1.3; }
+#controls button { flex-shrink: 0; min-height: 40px; padding: 0 16px; font-size: 15px; }
+#count-toggle { min-width: 92px; }
+#status { font-size: 16px; font-weight: 600; }
+#captured { color: var(--soft-text); font-size: 14px; }
 
 #slider {
   display: block;
   width: 100%;
   height: 36px;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--text);
 }
 
 .steps {
@@ -237,103 +273,119 @@ header button { padding: 0 14px; }
   gap: 8px;
 }
 
-.steps button { padding: 0; font-size: 16px; }
+.steps button { min-height: 48px; padding: 0; font-size: 16px; }
+.steps button:not(.primary) { background: var(--card); }
+
+/* 처음 | < | 88 / 118수 | > | 끝. 길이가 모자란 화면에서는 아래쪽에 붙어 있어 늘 손이 닿는다 */
+#walk {
+  grid-template-columns: minmax(0, 88fr) 48px minmax(max-content, 84fr) 48px minmax(0, 88fr);
+  align-items: center;
+  position: sticky;
+  bottom: 0;
+  /* 뒤로 지나가는 그래프나 목록이 비치지 않게, 둘레까지 바탕색으로 덮는다 */
+  margin: -8px calc(-1 * var(--edge)) calc(-4px - env(safe-area-inset-bottom));
+  padding: 6px var(--edge) calc(4px + env(safe-area-inset-bottom));
+  background: var(--page);
+}
+
+#walk button { font-size: 15px; white-space: nowrap; }
+#walk svg { display: block; width: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+#place { margin: 0; color: var(--soft-text); font-size: 15px; text-align: center; white-space: nowrap; }
+#place strong { color: var(--text); font-size: 17px; }
 
 /* ───────── 단추 ───────── */
 
 button, select {
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid var(--button-line);
-  border-radius: 10px;
-  background: var(--button);
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
   color: var(--text);
   font: inherit;
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: inherit;
   touch-action: manipulation;
 }
 
 button:active { opacity: 0.6; }
-button:disabled { opacity: 0.4; }
+button:disabled { color: var(--soft-text); opacity: 0.45; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
+.primary, header .primary { background: var(--accent); color: var(--on-accent); }
+.primary:disabled { color: var(--on-accent); }
 
 /* 붙어 있는 단추들: 하나만 고른다 */
 .tabs {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--track);
 }
 
-.tabs button { border-radius: 0; margin-left: -1px; padding: 0 4px; }
-.tabs button:first-child { border-radius: 10px 0 0 10px; margin-left: 0; }
-.tabs button:last-child { border-radius: 0 10px 10px 0; }
+.tabs button { min-height: 42px; padding: 0 4px; border-radius: 11px; background: none; color: var(--soft-text); font-size: 15px; }
+.tabs [aria-pressed="true"] { background: var(--card); color: var(--text); }
 
-.tabs [aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+@media (prefers-color-scheme: dark) {
+  .tabs { background: var(--card); }
+  .tabs [aria-pressed="true"] { background: #3a3a40; }
 }
 
 /* ───────── 최근 기보 ───────── */
 
 .reading #recent { display: none; }
 
-#recent h2 {
-  margin: 6px 0 4px;
-  font-size: 17px;
-}
+#recent h2 { margin: 12px 6px 8px; font-size: 16px; }
 
-#games {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+ul.card, ol.card { margin: 0; padding-block: 4px; list-style: none; }
 
 #games li {
   display: grid;
   grid-template-columns: 1fr auto;
-  border-top: 1px solid var(--hairline);
 }
 
-#games button {
-  border: 0;
-  border-radius: 6px;
-  background: none;
-}
+.card > li + li { border-top: 1px solid var(--hairline); }
+
+#games button { background: none; }
 
 #games button:first-child {
-  padding: 9px 0;
-  font-size: 16px;
+  padding: 10px 0;
+  font-size: 15px;
   line-height: 1.4;
   text-align: left;
 }
 
 #games button:last-child {
   width: 44px;
+  margin-right: -12px;
   padding: 0;
   color: var(--soft-text);
-  font-size: 22px;
+  font-size: 20px;
+  font-weight: 400;
 }
 
-#games small { display: block; color: var(--soft-text); font-size: 14px; }
+#games small { display: block; color: var(--soft-text); font-size: 14px; font-weight: 400; }
 
 /* ───────── 참고도 ───────── */
 
 /* 참고도를 볼 때는 다른 것을 감추고 참고도의 설명과 단추만 남긴다 */
 #diagram { display: none; }
-.studying #diagram { display: grid; gap: var(--gap); }
+.studying #diagram { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .studying .side > :not(#diagram) { display: none; }
+.studying #message > small { display: none; } /* 설명까지 한 화면에 들어오게 */
+.studying .verdict { min-height: 58px; }
 
 .lessons { display: grid; }
 .lessons > div { grid-area: 1 / 1; }
 .lessons > .behind { visibility: hidden; }
-.lessons p { margin: 0; font-size: 16px; line-height: 1.5; }
+.lessons p { margin: 0; font-size: 16px; line-height: 1.55; }
+.lessons strong { display: block; margin-top: 4px; color: var(--good); font-weight: 600; }
+#lesson-worse strong { color: var(--bad); }
 .lessons small { display: block; margin-top: 8px; color: var(--soft-text); font-size: 14px; }
 
 /* ───────── 분석 ───────── */
@@ -344,15 +396,15 @@ button:disabled { opacity: 0.4; }
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 8px 12px;
-  padding-bottom: 2px;
 }
 
-.notice p { margin: 0; font-size: 17px; line-height: 1.4; }
+.notice p { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
 
 .notice p:last-child {
   grid-column: 1 / -1;
   color: var(--soft-text);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .notice p:empty { display: none; }
@@ -360,59 +412,50 @@ button:disabled { opacity: 0.4; }
 progress {
   grid-column: 1 / -1;
   width: 100%;
-  height: 8px;
+  height: 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   overflow: hidden;
   appearance: none;
   -webkit-appearance: none;
-  background: var(--hairline);
+  background: var(--track);
 }
 
-progress::-webkit-progress-bar { background: var(--hairline); }
+progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 
 #found {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 8px;
 }
 
-/* 어떤 수를 볼지: 여러 개를 켜고 끈다 */
+/* 어떤 수를 볼지: 여러 개를 켜고 끈다. 켠 것은 채우고 끈 것은 비운다 */
 .grades {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .grades button {
-  position: relative;
   min-height: 64px;
   padding: 6px 2px;
+  background: var(--card);
   font-size: 14px;
+  font-weight: 500;
   line-height: 1.3;
 }
 
 .grades .mark { width: 14px; height: 14px; vertical-align: -2px; }
-
-.grades strong {
-  display: block;
-  font-size: 20px;
-}
-
-.grades [aria-pressed="true"] { border: 2px solid var(--accent); padding: 5px 1px; }
-.grades [aria-pressed="false"] { background: none; color: var(--soft-text); }
+.grades strong { display: block; font-size: 20px; }
+.grades [aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--track); color: var(--soft-text); }
 
 .mark { flex-shrink: 0; width: 16px; height: 16px; }
 
-#moves {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-#moves li { border-bottom: 1px solid var(--hairline); }
+#moves { padding-inline: 4px; }
+#moves:empty { display: none; }
 
 #moves button {
   display: grid;
@@ -421,25 +464,25 @@ progress::-moz-progress-bar { background: var(--accent); }
   gap: 6px;
   width: 100%;
   min-height: 46px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
+  padding: 0 10px;
   background: none;
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
 }
 
-#moves [aria-current] { background: var(--button); box-shadow: inset 3px 0 var(--accent); }
+#moves [aria-current] { background: var(--fill); }
 #moves button > :nth-child(2), #moves button > :nth-child(5) { text-align: right; }
-#moves button > :last-child { color: var(--soft-text); font-size: 15px; }
+#moves button > :nth-child(5) { font-weight: 600; }
+#moves button > :last-child { color: var(--soft-text); font-size: 14px; font-weight: 400; }
 
 #nothing, #summary {
   margin: 0;
-  padding: 12px 8px;
-  line-height: 1.4;
+  padding: 8px 6px;
+  line-height: 1.5;
   color: var(--soft-text);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 /* ───────── 계가 ───────── */
@@ -458,28 +501,29 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 #count-result {
+  align-self: start;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-  font-size: clamp(13px, 3.5vw, 14px); /* 좁은 폰에서도 한 줄에 두 개씩 들어가게 */
+  gap: 5px 12px;
+  font-size: clamp(12.5px, 3.4vw, 14px); /* 좁은 폰에서도 한 줄에 두 개씩 들어가게 */
   white-space: nowrap;
 }
 
 #count-result.fading { opacity: 0.4; }
 
-#count p { margin: 0; font-size: 17px; }
-#count strong { font-size: 24px; line-height: 1.2; }
+#count-result p { margin: 0; font-size: 15px; font-weight: 600; line-height: 25px; }
+#count strong { font-size: 22px; letter-spacing: -0.02em; }
 
 #count ul {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 2px 10px;
-  margin: 2px 0 0;
+  gap: 1px 10px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#count li .mark { margin-right: 4px; vertical-align: -3px; }
+#count li .mark { width: 15px; height: 15px; margin-right: 4px; vertical-align: -3px; }
 
 #count-rate {
   grid-column: 1 / -1;
@@ -489,16 +533,16 @@ progress::-moz-progress-bar { background: var(--accent); }
   gap: 10px;
 }
 
-/* 승률 막대. 흑은 검게, 백은 희게. 나무색 테두리가 있어 어두운 화면에서도 검은 쪽이 보인다 */
+/* 승률 막대. 흑은 검게, 백은 희게. 회색 테두리가 있어 어두운 화면에서도 검은 쪽이 보인다 */
 .bar {
-  height: 14px;
-  border: 2px solid var(--wood);
-  border-radius: 7px;
+  height: 10px;
+  border: 1px solid #8e8e96;
+  border-radius: 5px;
   overflow: hidden;
-  background: #fafaf7;
+  background: #ffffff;
 }
 
-.bar > span { display: block; height: 100%; background: #17191a; }
+.bar > span { display: block; height: 100%; background: #111113; }
 
 /* ───────── 설정 창 ───────── */
 
@@ -506,23 +550,23 @@ dialog {
   width: min(400px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   padding: 0;
-  border: 1px solid var(--button-line);
-  border-radius: 16px;
-  background: var(--page);
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
   color: var(--text);
 }
 
-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 dialog form {
   display: grid;
-  gap: 18px;
-  padding: 18px;
+  gap: 20px;
+  padding: 20px;
 }
 
 dialog h2 { margin: 0; font-size: 20px; outline: none; }
 
-dialog p { margin: -6px 0 0; color: var(--soft-text); font-size: 14px; text-align: center; }
+dialog p { margin: -6px 0 0; color: var(--soft-text); font-size: 13px; line-height: 1.6; text-align: center; }
 dialog a { color: inherit; }
 
 fieldset {
@@ -534,7 +578,7 @@ fieldset {
   border: 0;
 }
 
-legend { padding: 0 0 8px; color: var(--soft-text); font-size: 15px; }
+legend { padding: 0 0 8px; color: var(--soft-text); font-size: 14px; }
 
 fieldset label {
   display: flex;
@@ -542,43 +586,48 @@ fieldset label {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 500;
 }
 
-fieldset small { display: block; margin-top: 2px; color: var(--soft-text); font-size: 14px; }
+fieldset small { display: block; margin-top: 2px; color: var(--soft-text); font-size: 14px; font-weight: 400; }
 fieldset select { min-width: 9.5em; padding: 0 12px; }
 fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6px 0 0; accent-color: var(--accent); }
 
 /* ───────── 그림의 부분들 ───────── */
 
-/* 바둑판 */
-.wood { fill: var(--wood); }
-.line { stroke: var(--line); stroke-width: 0.8; }
-.star { fill: var(--line); }
-.black { fill: #17191a; }
-.white { fill: #fafaf7; stroke: #6d6a62; stroke-width: 0.5; }
+/* 바둑판. 흰 바탕에 검은 줄. 바깥 줄만 굵다 */
+.line { stroke: #111113; stroke-width: 0.55; }
+.edge { fill: none; stroke: #111113; stroke-width: 1.6; }
+.star { fill: #111113; }
+.tile { fill: var(--board-color); }
+.black { fill: #111113; }
+.white { fill: #ffffff; stroke: #111113; stroke-width: 1; }
 .last-on-black { fill: none; stroke: #ffffff; stroke-width: 1.6; }
-.last-on-white { fill: none; stroke: #17191a; stroke-width: 1.6; }
-.number-on-black, .number-on-white { font-weight: 600; text-anchor: middle; }
+.last-on-white { fill: none; stroke: #111113; stroke-width: 1.6; }
+.number-on-black, .number-on-white { font-weight: 700; text-anchor: middle; }
 .number-on-black { fill: #ffffff; }
-.number-on-white { fill: #17191a; }
-.cross { fill: none; stroke: var(--bad); stroke-width: 2.6; stroke-linecap: round; }
+.number-on-white { fill: #111113; }
+.cross { fill: none; stroke: var(--bad); stroke-width: 2.8; stroke-linecap: round; }
 .triangle-black, .triangle-white { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
-.triangle-black { stroke: #17191a; }
+.triangle-black { stroke: #111113; }
 .triangle-white { stroke: #ffffff; }
-.square-black { fill: #17191a; stroke: #fafaf7; stroke-width: 0.8; }
-.square-white { fill: #fafaf7; stroke: #17191a; stroke-width: 0.8; }
-.guide { stroke: #b3261e; stroke-width: 1.4; }
+.square-black { fill: #111113; stroke: #ffffff; stroke-width: 0.8; }
+.square-white { fill: #ffffff; stroke: #111113; stroke-width: 0.8; }
+.guide { stroke: var(--good); stroke-width: 1.4; }
 .preview { opacity: 0.6; }
 
+/* 이름 앞의 돌. 어두운 화면에서도 흑돌이 보이게 테두리를 두른다 */
+#players .black { stroke: #8e8e96; stroke-width: 1; }
+
 /* 등급 표시. 둘레의 고리는 뒤의 선이나 돌과 겹쳐도 또렷이 보이게 한다 */
-.mark-ring { fill: var(--page); }
+.mark-ring { fill: var(--card); }
 .mark-blunder, .mark-mistake { fill: var(--bad); }
-.mark-slip { fill: var(--page); stroke: var(--bad); stroke-width: 2; }
+.mark-slip { fill: var(--card); stroke: var(--bad); stroke-width: 2; }
 .mark-good { fill: var(--good); }
 
 /* 돌은 다크 모드에서도 색이 같으므로 표시의 색도 늘 같게 한다 */
-#board { --page: #ffffff; --bad: #c1272d; --good: #2370cd; }
+#board { --card: #ffffff; --bad: #d3202b; --good: #3056d3; }
 
 /* 형세 그래프 */
 #graph {
@@ -594,11 +643,9 @@ fieldset [type="radio"] { flex-shrink: 0; width: 24px; height: 24px; margin: 0 6
 }
 
 .graph-grid { stroke: var(--hairline); stroke-width: 1; }
-.graph-base { stroke: var(--soft-text); stroke-width: 1; }
-.graph-text { fill: var(--soft-text); font-size: 12px; }
-.graph-lead { text-anchor: end; }
-.graph-number { text-anchor: middle; }
-.graph-area { fill: var(--accent); opacity: 0.12; }
-.graph-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.graph-base { stroke: #8e8e96; stroke-width: 1; }
+.graph-text { fill: var(--soft-text); font-size: 12px; text-anchor: end; }
+.graph-area { fill: var(--text); opacity: 0.07; }
+.graph-line { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
 .graph-now { stroke: var(--text); stroke-width: 1; }
 .graph-dot { fill: none; stroke: var(--text); stroke-width: 2; }
