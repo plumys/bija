@@ -29,7 +29,7 @@ const addressOf = (network) => new URL(`engine/models/${NETWORKS[network].file}`
 // 엔진이 도중에 멈췄다는 뜻. 다시 준비하면 이어서 할 수 있다.
 export class EngineLost extends Error {}
 
-// 신경망을 내려받지 못했다는 뜻. message는 그대로 보여 줄 수 있는 말이다.
+// 신경망을 내려받지 못했다는 뜻
 export class DownloadError extends Error {}
 
 // ───────── 신경망 내려받기 ─────────
@@ -74,7 +74,7 @@ async function download(network, onProgress, signal) {
   } catch (error) {
     if (signal.aborted) throw new EngineLost();
     console.warn(error);
-    throw new DownloadError("신경망 파일을 내려받지 못했어요. 인터넷 연결을 확인해 주세요.");
+    throw new DownloadError();
   }
 
   const file = new Blob(parts);

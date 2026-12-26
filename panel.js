@@ -2,27 +2,24 @@
 
 import { BLACK, WHITE } from "./rules.js";
 import { pointsText } from "./kifu.js";
-import { GRADES, percent } from "./judge.js";
-import { Engine, isDownloaded, removeNetworks } from "./engine.js";
+import { GRADES, isBad, rateChange } from "./judge.js";
+import { isDownloaded, removeNetworks } from "./engine.js";
 import { Review } from "./review.js";
 import { Graph } from "./graph.js";
 import { keepAwake } from "./awake.js";
-import { loadSettings } from "./settings.js";
+import { rest } from "./desk.js";
 import { saveAnalysis } from "./library.js";
 import { setUpSettings } from "./settings-dialog.js";
 import { markIcon } from "./svg.js";
 import { canStudy } from "./variation.js";
 import { makeLesson } from "./lesson.js";
-import { countAt, drawCount, setUpCount, stopReading, switchCount } from "./count-panel.js";
 import { describeDownload, describeProblem, fillNotice, megabytes } from "./notice.js";
+import { describeVerdict, shortScore } from "./verdict.js";
 
 const element = (id) => document.getElementById(id);
-const colorName = (color) => (color === BLACK ? "흑" : "백");
 
 // ───────── 1. 기억하기 ─────────
 
-const engine = new Engine();
-const settings = loadSettings();
 let review = null;       // 열어 둔 기보의 분석. 기보가 없으면 null
 let judged = new Map();  // 수의 번호 → 판정
 let index = 0;           // 지금 보고 있는 국면
@@ -38,13 +35,17 @@ let kept = null;         // 보관되어 있으면 true, 하지 못했으면 fal
 // 목록과 그래프에 보여 줄 것
 let side = null;         // BLACK, WHITE 또는 null(둘 다)
 const shown = { blunder: true, mistake: true, slip: false, good: true };
-const BAD = ["blunder", "mistake", "slip"]; // 참고도를 보여 줄 등급
 
-// app.js가 알려 주는 함수들
+// app.js가 알려 주는 것들
+let engine;
+let settings;
+let nextWish;            // 분석하다가도 먼저 읽어 줄 것을 알려 주는 함수. review.js의 설명
 let goTo;                // 다른 수로 옮긴다
-let redraw;              // 화면 전체를 다시 그린다. 그 안에서 drawPanel도 불린다
+let redraw;              // 다음에 화면을 그릴 차례가 오면 모두 다시 그린다. 그 안에서 drawPanel도 불린다
 let showBoard;           // 바둑판이 보이게 화면을 넘긴다
 let clearLibrary;        // 보던 기보를 닫고, 보관한 기보와 분석을 모두 지운다
+
+export const currentReview = () => review;
 
 // ───────── 2. app.js가 부르는 것들 ─────────
 
@@ -53,85 +54,65 @@ let clearLibrary;        // 보던 기보를 닫고, 보관한 기보와 분석�
 export function openReview(kifu, positions, analysis) {
   closeReview();
   review = new Review(kifu, positions);
+  review.nextWish = nextWish;
   kept = review.restore(analysis) || null;
-  judge();
   checkSaved();
   return review.progress(settings.limits);
 }
 
 export function closeReview() {
-  switchCount(false);
   review?.stop();
   keepReview();
   review = null;
   problem = null;
-  judge();
   keepAwake(false);
 }
 
-// 방금 둔 수(number번째)의 판정. 판정이 없으면 null
-//   name, headline, detail  "백 악수", "6.3집 손해", "승률 58% → 31%". name은 없을 수도 있다
-//   studied  참고도를 보여 줄 수 있으면 true
-export function verdictAt(number) {
-  if (number === 0 && review?.isFinished(settings.limits)) {
-    const hasBad = [...judged.values()].some((item) => item.grade === "blunder" || item.grade === "mistake");
-    return { grade: null, headline: "분석이 끝났어요", detail: hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!", studied: false };
-  }
-  const item = judged.get(number);
-  // 분석을 시작했으면 늘 무언가를 적는다. 그래야 수를 넘길 때 아래쪽이 위아래로 움직이지 않는다
-  if (!item) return review?.started ? { grade: null, headline: number === 0 ? "처음 장면" : `${number}수`, detail: number === 0 ? "‘>’를 누르면 한 수씩 넘어가요." : "아직 읽지 않은 수예요.", studied: false } : null;
-  const { move, grade } = item;
-  const name = [colorName(move.color), grade ? GRADES[grade] : !move.pass && `${number}수`, move.pass && "한 수 쉼"].filter(Boolean).join(" ");
-  return {
-    grade,
-    name,
-    headline: lossText(item),
-    detail: `승률 ${ratesText(item)}`,
-    studied: BAD.includes(grade) && canStudy(review.readings, number),
-  };
+// 읽은 것으로 수들을 다시 판정한다. 화면을 그리기 전에 부른다.
+export function refreshReview() {
+  judged = new Map(review?.judge(settings.limits).map((item) => [item.number, item]));
 }
 
-// number번째 수의 참고도 두 개와 설명. diagram.js가 보여 준다. 모양은 lesson.js의 설명
+// 방금 둔 수(number번째)를 평가한 말. 모양은 verdict.js의 describeVerdict. 분석하기 전이면 null
+// studied는 참고도를 보여 줄 수 있으면 true
+export function verdictAt(number) {
+  if (!review?.started) return null;
+  if (number === 0) {
+    if (!review.isFinished(settings.limits)) return { headline: "처음 장면", detail: "‘>’를 누르면 한 수씩 넘어가요." };
+    const hasBad = [...judged.values()].some(({ grade }) => grade === "blunder" || grade === "mistake");
+    return { headline: "분석이 끝났어요", detail: hasBad ? "‘다음 악수’를 눌러 보세요." : "악수가 없는 판이에요!" };
+  }
+  const item = judged.get(number);
+  if (!item) return { headline: `${number}수`, detail: "아직 읽지 않은 수예요." };
+  return { ...describeVerdict(item, number), studied: Boolean(item.grade) && canStudy(review.readings[number - 1], review.readings[number]) };
+}
+
+// number번째 수의 참고도와 설명. diagram.js가 보여 준다. 모양은 lesson.js의 설명
 export function lessonAt(number) {
   return makeLesson({
-    positions: review.positions,
-    readings: review.readings,
-    owners: review.owners.get(number) ?? null,
-    item: judged.get(number),
+    ...review.sceneOf(judged.get(number)),
     next: judged.get(number + 1) ?? null,
     missed: settings.limits.slip,
     waiting: review.toStudy(settings.limits).includes(number),
   });
 }
 
-// number번째 수까지 둔 국면을 계가한 결과. count-panel.js의 countAt. 계가하고 있지 않거나 아직 읽지 않았으면 null
-export const territoryAt = (number) => countAt(review, number);
-
-// number번째 수까지 둔 국면의 형세. 아직 읽지 않았으면 ""
-// 계가하고 있을 때는 숫자판에 적힌 흑과 백의 차이와 꼭 맞게 적는다.
-export function situationAt(number) {
-  const { lead } = territoryAt(number) ?? review?.readings[number] ?? {};
-  if (lead === undefined) return "";
-  if (Math.abs(lead) < 0.5) return "팽팽한 형세";
-  return `${colorName(lead > 0 ? BLACK : WHITE)} ${Math.abs(lead).toFixed(1)}집 앞섬`;
-}
-
-function lossText({ loss, checked }) {
-  if (loss < 0.5) return "손해 거의 없음";
-  return checked ? `${loss.toFixed(1)}집 손해` : `약 ${Math.round(loss)}집 손해`; // 다시 확인하기 전에는 "약"
-}
-
-function ratesText({ before, after }) {
-  return `${percent(before)}%\u00a0→\u00a0${percent(after)}%`; // \u00a0은 줄이 바뀌지 않는 빈칸
+// 계가하느라 기보의 땅을 새로 읽었다. 분석한 기보면 그것도 함께 보관한다.
+export function noteLand() {
+  if (review?.started) changed = true;
+  if (Date.now() - keptAt >= KEEP_EVERY) keepReview();
 }
 
 // ───────── 3. 분석하기 ─────────
 
-async function analyze() {
+// 아직 분석하지 않은 기보인지
+export const canStart = () => Boolean(review && !review.started && !review.running && !problem);
+
+export async function analyze() {
   const mine = review;
   if (problem?.startOver) mine.reset();
   problem = null;
-  stopReading(); // 계가하느라 켜 둔 엔진이 있으면 끈다
+  rest(); // 계가하느라 켜 둔 엔진이 있으면 끈다
   keepAwake(true);
   keptAt = Date.now();
   try {
@@ -139,7 +120,7 @@ async function analyze() {
       if (review !== mine) return;
       changed = true;
       if (Date.now() - keptAt >= KEEP_EVERY) keepReview();
-      redrawSoon();
+      redraw();
     });
   } catch (error) {
     console.error(error);
@@ -149,7 +130,7 @@ async function analyze() {
       keepReview();
       keepAwake(false);
       checkSaved();
-      redrawSoon();
+      redraw();
     }
   }
 }
@@ -165,31 +146,16 @@ export async function keepReview() {
   if (review !== mine) return;
   kept = done;
   if (!done) changed = true; // 다음 기회에 다시 해 본다
-  redrawSoon();
+  redraw();
 }
 
-async function checkSaved() {
+// 고른 신경망이 이 기기에 있는지 알아본다. 처음 분석할 때 얼마를 내려받는지 알려 주려는 것이다.
+export async function checkSaved() {
   const { network } = settings;
   const result = await isDownloaded(network);
   if (network !== settings.network) return;
   saved = result;
-  redrawSoon();
-}
-
-// 엔진은 1초에 여러 번 답하므로, 화면은 다음에 그릴 차례가 올 때 한 번만 다시 그린다.
-let waiting = false;
-function redrawSoon() {
-  if (waiting) return;
-  waiting = true;
-  requestAnimationFrame(() => {
-    waiting = false;
-    judge();
-    redraw();
-  });
-}
-
-function judge() {
-  judged = new Map(review?.judge(settings.limits).map((item) => [item.number, item]));
+  redraw();
 }
 
 // ───────── 4. 그리기 ─────────
@@ -199,16 +165,14 @@ const graph = new Graph(element("graph"), (number) => goTo(number));
 const sideButtons = [[null, element("side-both")], [BLACK, element("side-black")], [WHITE, element("side-white")]];
 const gradeButtons = Object.keys(GRADES).map((grade) => [grade, element(`grade-${grade}`)]);
 
+// 기보를 열어 두었을 때만 부른다. number는 지금 보고 있는 국면
 export function drawPanel(number) {
   index = number;
-  const started = Boolean(review?.started);
+  const { started } = review;
   const set = (hidden, ...ids) => ids.forEach((id) => element(id).toggleAttribute("hidden", hidden));
-  set(started || !review, "slider");
-  set(started, "first", "last");
+  set(started, "slider", "first", "last");
   set(!started, "graph", "previous-bad", "next-bad", "found");
-  set(!review, "report");
-  if (review) drawReport();
-  drawCount(review, number);
+  drawReport();
   if (!started) return;
 
   const mine = [...judged.values()].filter((item) => item.grade && (side === null || item.move.color === side));
@@ -223,14 +187,13 @@ export function drawPanel(number) {
 function drawReport() {
   const report = describeReport();
   element("report").hidden = !report;
-  element("report").classList.toggle("idle", !review.running && !problem); // 급한 소식이 없으면 계가할 때 감춘다(style.css)
   element("summary").hidden = Boolean(report);
   if (!report) {
     element("summary").textContent = summaryText();
     return;
   }
   fillNotice(element("report"), report);
-  element("analyze").classList.toggle("primary", !review.running);
+  element("analyze").classList.toggle("solid", !review.running);
 }
 
 function describeReport() {
@@ -254,10 +217,15 @@ function describeReport() {
     }
     return { title: "엔진을 준비하는 중", button };
   }
-  if (problem) return { title: "분석을 계속하지 못했어요", ...problem };
-  if (!review.started) return { title: "악수와 좋은 수를 찾아요", detail: beforeText(), button: "분석 시작" };
-  if (settings.network !== review.wanted) {
-    return { title: "다른 신경망으로 읽은 분석이에요", detail: "지금 고른 신경망으로 처음부터 다시 읽을 수 있어요.", button: "다시 분석" };
+  if (problem) return problem;
+  if (!review.started) return { title: "", detail: beforeText() }; // 시작하는 단추는 질문하기 옆에 있다
+  if (review.isOutdated(settings)) {
+    const isOther = review.wanted !== settings.network;
+    return {
+      title: isOther ? "다른 신경망으로 읽은 분석이에요" : `한 장면을 ${review.visits}번까지 읽은 분석이에요`,
+      detail: `지금 고른 ${isOther ? "신경망으로" : `${settings.visits}번으로`} 처음부터 다시 읽을 수 있어요.`,
+      button: "다시 분석",
+    };
   }
   if (review.unread > 0) return { title: `${now - 1} / ${total}수까지 읽었어요`, button: "이어서 분석" };
   if (checks > 0) return { title: `${checks}곳을 더 확인할 수 있어요`, button: "이어서 분석" };
@@ -279,7 +247,7 @@ function summaryText() {
   const chip = review.backend === "webgpu" ? "그래픽 칩" : "CPU";
   const time = timeText(review.elapsed / 1000);
   return [
-    `${time} 동안 분석했어요. (${name}, ${chip}, 1초에 ${Math.round(review.speed)}번 읽음)`,
+    `${time} 동안 한 장면을 ${review.visits}번까지 읽으며 분석했어요. (${name}, ${chip}, 1초에 ${Math.round(review.speed)}번)`,
     fallback,
     kept === true && "분석은 이 기기에 보관해 두었어요.",
     kept === false && "분석을 이 기기에 보관하지 못해서, 페이지를 닫으면 사라져요.",
@@ -306,7 +274,7 @@ function drawFilters(mine) {
 }
 
 function drawJump(marks) {
-  const bad = marks.filter((item) => item.grade !== "good").map((item) => item.number);
+  const bad = marks.filter((item) => isBad(item.grade)).map((item) => item.number);
   const set = (id, number) => {
     element(id).disabled = number === undefined;
     element(id).dataset.number = number ?? "";
@@ -344,10 +312,10 @@ function fillRow(row, item) {
   if (item.number === index) button.setAttribute("aria-current", "true");
   else button.removeAttribute("aria-current");
 
-  const loss = item.grade === "good" ? "" : lossText(item).replace(" 손해", "");
-  const texts = [`${item.number}수`, colorName(item.move.color), GRADES[item.grade], loss, ratesText(item)];
+  const texts = [`${item.number}수`, item.move.color === BLACK ? "흑" : "백", GRADES[item.grade], shortScore(item), rateChange(item)];
   if (button.dataset.texts === texts.join()) return; // 그대로면 건드리지 않는다
   button.dataset.texts = texts.join();
+  button.dataset.tone = isBad(item.grade) ? "bad" : "good";
   button.replaceChildren(markIcon(item.grade), ...texts.map((text) => {
     const span = document.createElement("span");
     span.textContent = text;
@@ -365,34 +333,20 @@ function jumpTo(event) {
 }
 
 export function setUpPanel(callbacks) {
-  ({ goTo, redraw, showBoard, clearLibrary } = callbacks);
-
-  setUpCount({
-    engine,
-    settings,
-    redraw: redrawSoon,
-    onRead() {
-      if (saved === false) checkSaved(); // 방금 신경망을 내려받았다
-      if (review.started) changed = true; // 분석한 기보면 새로 읽은 땅도 함께 보관한다
-      if (Date.now() - keptAt >= KEEP_EVERY) keepReview();
-    },
-  });
+  ({ engine, settings, nextWish, goTo, redraw, showBoard, clearLibrary } = callbacks);
 
   // 다른 앱으로 나가면 브라우저가 이 페이지를 닫아 버리기도 하므로, 나갈 때도 보관한다
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) keepReview();
   });
 
-  const openSettings = setUpSettings(settings, () => {
-    checkSaved();
-    redrawSoon();
-  }, () => clearLibrary(removeNetworks));
+  const openSettings = setUpSettings(settings, checkSaved, () => clearLibrary(removeNetworks));
   element("open-settings").addEventListener("click", openSettings);
   element("analyze").addEventListener("click", () => {
     if (!review.running) return void analyze();
     review.stop();
     keepAwake(false);
-    redrawSoon();
+    redraw();
   });
 
   for (const [color, button] of sideButtons) {
@@ -402,7 +356,7 @@ export function setUpPanel(callbacks) {
     });
   }
   for (const [grade, button] of gradeButtons) {
-    button.prepend(markIcon(grade));
+    button.querySelector("strong").after(markIcon(grade));
     button.addEventListener("click", () => {
       shown[grade] = !shown[grade];
       redraw();

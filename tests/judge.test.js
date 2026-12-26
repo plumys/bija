@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BLACK, WHITE } from "../rules.js";
-import { DEFAULT_LIMITS, judgeAll, judgeMove } from "../judge.js";
+import { DEFAULT_LIMITS, judgeAll, judgeMove, rateChange, rivalOf } from "../judge.js";
 
 const other = { x: 9, y: 9, lead: 0, winRate: 0.5, visits: 10, prior: 0.6, line: [] };
 const reading = (lead, winRate = 0.5, candidates = [other], deep = true) => ({ lead, winRate, visits: 100, candidates, deep });
@@ -61,4 +61,37 @@ test("백의 좋은 수도 백 쪽에서 견준다", () => {
   const played = { x: 15, y: 15, lead: -2, winRate: 0.4, visits: 80, prior: 0.2, line: [] };
   const judged = judgeMove([white], [reading(-2, 0.4, [played, { ...other, lead: 3 }]), reading(-2)], 1, DEFAULT_LIMITS);
   assert.equal(judged.grade, "good");
+});
+
+test("다른 곳에 두었을 때를 깊이 읽어 보았으면 그것과 견준다", () => {
+  const played = { x: 3, y: 3, lead: 2, winRate: 0.6, visits: 80, prior: 0.2, line: [] };
+  const readings = [reading(2, 0.6, [played, { ...other, lead: -3 }]), reading(2)];
+  const judged = (others) => judgeMove([black], readings, 1, DEFAULT_LIMITS, others);
+  assert.deepEqual([judged().gain, judged().grade], [5, "good"]);
+  assert.deepEqual([judged().elsewhere, judged(new Map([[1, { ...other, lead: -1, winRate: 0.3 }]])).elsewhere], [0.5, 0.3]);
+  assert.deepEqual([judged(new Map([[1, { ...other, lead: 1 }]])).gain, judged(new Map([[1, { ...other, lead: 1 }]])).grade], [1, null], "알고 보니 다른 곳도 괜찮았다");
+  assert.equal(judged(new Map([[1, null]])).grade, "good", "견줄 곳을 읽지 못했으면 앞에서 읽은 것을 쓴다");
+});
+
+test("좋은 수의 기준도 바꿀 수 있다", () => {
+  const played = { x: 3, y: 3, lead: 2, winRate: 0.6, visits: 80, prior: 0.2, line: [] };
+  const judged = (good) => judgeMove([black], [reading(2, 0.6, [played, { ...other, lead: -1 }]), reading(2)], 1, { ...DEFAULT_LIMITS, good }).grade;
+  assert.deepEqual([judged(3), judged(4)], ["good", null]);
+});
+
+test("견주어 볼 다른 곳: 엔진의 추천이 아니었으면 추천을, 추천이었으면 나머지 가운데 가장 나은 곳을 고른다", () => {
+  const at = (x, lead) => ({ ...other, x, lead });
+  assert.equal(rivalOf(black, reading(0, 0.5, [at(9, 1), { ...other, x: 3, y: 3 }, at(10, 5)])).x, 9);
+  assert.equal(rivalOf(black, reading(0, 0.5, [{ ...other, x: 3, y: 3 }, at(9, -5), at(10, -2), { pass: true, lead: 9 }])).x, 10);
+  assert.equal(rivalOf(white, reading(0, 0.5, [{ ...other, x: 15, y: 15 }, at(9, -5), at(10, -2)])).x, 9, "백은 흑이 덜 앞서는 쪽이 낫다");
+  assert.equal(rivalOf(black, reading(0, 0.5, [{ ...other, x: 3, y: 3 }])), null);
+  assert.equal(rivalOf(black, reading(0, 0.5, [{ pass: true, lead: 0 }])), null);
+});
+
+test("승률이 얼마나 바뀌었는지 적는다. 화면에 적는 정수끼리 뺀다", () => {
+  assert.equal(rateChange({ before: 0.5, after: 0.52 }), "+2%");
+  assert.equal(rateChange({ before: 0.9, after: 0.3 }), "−60%");
+  assert.equal(rateChange({ before: 0.504, after: 0.496 }), "0%");
+  assert.equal(rateChange({ before: 0.999, after: 0.001 }), "−98%", "0%와 100%는 쓰지 않으므로 99에서 1을 뺀다");
+  assert.equal(rateChange({ grade: "good", before: 0.6, after: 0.6, elsewhere: 0.45 }), "+15%", "좋은 수는 다른 곳에 두었을 때와 견준다");
 });

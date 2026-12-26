@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BLACK, WHITE } from "../rules.js";
 import { buildPositions } from "../kifu.js";
-import { DEEP, DEFAULT_LIMITS, QUICK } from "../judge.js";
+import { DEFAULT_LIMITS, DEFAULT_VISITS as DEEP, QUICK, quickOf } from "../judge.js";
 import { EngineChanged, Review } from "../review.js";
 import { EngineLost } from "../engine.js";
 
@@ -11,7 +11,7 @@ const kifu = {
   moves: [[3, 3], [15, 15], [15, 3], [3, 15], [9, 9], [2, 2]].map(([x, y], i) => ({ x, y, color: i % 2 ? WHITE : BLACK })),
 };
 const { positions } = buildPositions(kifu);
-const settings = () => ({ network: "light", limits: { ...DEFAULT_LIMITS } });
+const settings = () => ({ network: "light", visits: DEEP, limits: { ...DEFAULT_LIMITS } });
 
 function newReview() {
   const review = new Review(kifu, positions);
@@ -161,7 +161,7 @@ test("악수 기준을 낮추면 새로 걸린 수만 이어서 확인한다", a
   const options = settings();
   await review.run(engine, options, () => {});
   assert.equal(engine.log.length, 7);
-  options.limits = { slip: 2, mistake: 3, blunder: 10 };
+  options.limits = { ...DEFAULT_LIMITS, mistake: 3 };
   assert.equal(review.isFinished(options.limits), false);
   await review.run(engine, options, () => {});
   assert.deepEqual(engine.log.slice(7).map(([number, visits]) => [number, visits]), [[4, DEEP], [5, DEEP]]);
@@ -257,7 +257,7 @@ test("기준을 낮추면 새로 악수가 된 수의 참고도만 더 준비하
   const options = settings();
   await review.run(engine, options, () => {});
   assert.equal(engine.ends.length, 0, "4.5집은 확인만 하고 악수는 아니다");
-  options.limits = { slip: 2, mistake: 4, blunder: 10 };
+  options.limits = { ...DEFAULT_LIMITS, mistake: 4 };
   assert.deepEqual([review.toCheck(options.limits), review.toStudy(options.limits)], [[], [5]]);
   const reads = engine.log.length;
   await review.run(engine, options, () => {});
@@ -279,21 +279,45 @@ test("국면을 읽을 때마다 땅도 적어 두고, 집 차이는 분석에�
   assert.equal("owners" in review.readings[5], false, "땅은 한 곳에만 적는다");
 });
 
-test("분석하다가도 계가하는 국면의 땅부터 읽는다. 분석은 하던 순서대로 이어 간다", async () => {
+test("분석하다가도 계가나 질문하기가 부탁한 국면부터 읽어 준다. 분석은 하던 순서대로 이어 간다", async () => {
   const review = newReview();
   const engine = new FakeEngine([1, 1, 1, 1, 1, 1, 1]);
+  const wishes = [];
+  const answers = [];
+  const wishFor = (number, visits) => ({ position: positions[number], color: BLACK, visits, onAnswer: (answer) => { answers.push(answer); wishes.shift(); } });
+  review.nextWish = () => wishes[0] ?? null;
   const phases = [];
   await review.run(engine, settings(), () => {
     phases.push(review.phase);
-    if (engine.log.length === 1) review.wish = 5; // 1을 읽는 동안 5수로 넘어가 계가를 켰다
+    if (engine.log.length === 1 && answers.length === 0) wishes[0] = wishFor(5, QUICK); // 1을 읽을 차례에 5수를 부탁했다
     if (engine.log.length === 3) {
-      assert.deepEqual([landMark(review.landAt(5)), review.landAt(5).lead], [[5, QUICK], 1]);
-      assert.equal(review.unread, 5, "분석에서는 아직 읽지 않은 국면이다");
+      assert.equal(review.unread, 5, "부탁받아 읽은 것은 분석에 넣지 않는다");
+      assert.equal(landMark(review.landAt(5)), null);
     }
   });
-  assert.deepEqual(engine.log.map(([number]) => number), [0, 1, 5, 2, 3, 4, 5, 6]);
+  assert.deepEqual(engine.log.map(([number]) => number), [0, 5, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([answers.length, answers[0].lead, answers[0].owners.length], [1, 1, 361]);
   assert.deepEqual([...new Set(phases)], ["prepare", "download", "scan", null]);
   assert.ok(review.isFinished(DEFAULT_LIMITS));
+});
+
+test("답을 보고 이어서 낸 부탁도 분석보다 먼저 읽는다. 분석이 다 끝났어도 남은 부탁은 들어준다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([1, 1, 1, 1, 1, 1, 1]);
+  let wish = null;
+  const askTwice = (first, second) => {
+    const next = (number, after) => { wish = { position: positions[number], color: BLACK, visits: DEEP, onAnswer: () => { wish = null; Promise.resolve().then(after); } }; };
+    next(first, () => next(second, () => {}));
+  };
+  review.nextWish = () => wish;
+  let step = 0;
+  await review.run(engine, settings(), () => {
+    if (step === 0 && engine.log.length === 2) { step = 1; askTwice(6, 5); }
+    if (step === 1 && review.unread === 1) { step = 2; askTwice(3, 2); }
+  });
+  assert.deepEqual(engine.log.map(([number, visits]) => [number, visits]), [
+    [0, QUICK], [1, QUICK], [6, DEEP], [5, DEEP], [2, QUICK], [3, QUICK], [4, QUICK], [5, QUICK], [3, DEEP], [2, DEEP], [6, QUICK],
+  ]);
 });
 
 test("땅이 없는 예전 분석도 되살린다. 분석은 다 한 것으로 본다", async () => {
@@ -316,6 +340,7 @@ test("남은 시간은 읽는 속도를 안 뒤부터 알려 준다", () => {
   const review = newReview();
   assert.equal(review.secondsLeft(DEFAULT_LIMITS), null);
   assert.equal(review.speed, null);
+  review.visits = DEEP;
   review.times.quick = [5000, 200, 200]; // 첫 번째는 준비 때문에 오래 걸렸다
   assert.ok(Math.abs(review.secondsLeft(DEFAULT_LIMITS) - 7 * 0.2) < 1e-9);
   assert.equal(review.speed, QUICK / 0.2);
@@ -394,4 +419,103 @@ test("CPU로 읽던 것은 그래픽 칩으로 이어서 읽는다", async () =>
   await review.run(engine, settings(), () => { if (engine.log.length === 3) review.stop(); });
   assert.equal(await review.run(engine, settings(), () => {}), true);
   assert.deepEqual([engine.log.length, review.backend], [7, "webgpu"]);
+});
+
+// ───── 수읽기 횟수 ─────
+
+test("고른 횟수만큼 깊이 읽고, 훑을 때는 그 6분의 1쯤 읽는다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([0, 0, 0, 0, 0, -8, -8]);
+  await review.run(engine, { ...settings(), visits: 800 }, () => {});
+  assert.deepEqual([...new Set(engine.log.map(([, visits]) => visits))], [128, 800]);
+  assert.deepEqual([review.visits, quickOf(800), quickOf(50)], [800, 128, QUICK]);
+});
+
+test("횟수를 줄이면 남은 것만 줄여서 읽고, 늘리면 처음부터 다시 읽는다", async () => {
+  const review = newReview();
+  const engine = new FakeEngine([0, 0, 0, 0, 0, 0, 0]);
+  await review.run(engine, { ...settings(), visits: 400 }, () => { if (engine.log.length === 3) review.stop(); });
+  const less = { ...settings(), visits: 200 };
+  assert.equal(review.isOutdated(less), false);
+  await review.run(engine, less, () => {});
+  assert.deepEqual(engine.log.map(([number, visits]) => [number, visits]), [[0, 64], [1, 64], [2, 64], [3, 32], [4, 32], [5, 32], [6, 32]]);
+  assert.equal(review.visits, 200);
+
+  const more = { ...settings(), visits: 1600 };
+  assert.equal(review.isOutdated(more), true);
+  assert.equal(review.isOutdated({ ...less, network: "strong" }), true);
+  await review.run(engine, more, () => {});
+  assert.deepEqual(engine.log.slice(7).map(([number, visits]) => [number, visits]), [0, 1, 2, 3, 4, 5, 6].map((number) => [number, 256]));
+});
+
+test("횟수를 고를 수 없던 때의 분석은 100번 읽은 것으로 본다", async () => {
+  const review = newReview();
+  await review.run(new FakeEngine([0, 0, 0, 0, 0, 0, 0]), settings(), () => {});
+  const { visits, others, ...old } = kept(review);
+  assert.deepEqual([visits, others], [DEEP, new Map()]);
+  const again = newReview();
+  assert.equal(again.restore(old), true);
+  assert.deepEqual([again.visits, again.others], [100, new Map()]);
+  assert.deepEqual([again.isOutdated({ network: "light", visits: 50 }), again.isOutdated({ network: "light", visits: 200 })], [false, true]);
+});
+
+// ───── 좋은 수 ─────
+
+// 5수째(흑 (9, 9))는 엔진도 첫 번째로 꼽는 수다. 다른 곳은 (15, 9)이고 짧게 읽으면 3집 손해로 보인다
+class PraisingEngine extends FakeEngine {
+  others = []; // 기보에 없는 국면을 읽은 기록
+  constructor(rival) { super([1, 1, 1, 1, 1, 1, 1]); this.rival = rival; }
+  async read(position, color, rules, visits) {
+    if (positions.includes(position)) {
+      const reading = await super.read(position, color, rules, visits);
+      const at = (x, y, lead, prior) => ({ x, y, lead, prior, line: [{ x, y }, { x, y: y + 1 }] });
+      return { ...reading, candidates: positions.indexOf(position) === 4 ? [at(9, 9, 1, 0.4), at(15, 9, -2, 0.3)] : [at(9, 11, 1, 0.9)] };
+    }
+    this.others.push({ position, color, visits });
+    return { lead: this.rival, winRate: 0.5, visits, candidates: [{ x: 14, y: 9, line: [{ x: 14, y: 9 }] }], owners: [this.others.length] };
+  }
+}
+
+test("좋은 수는 다른 곳에 두었을 때부터 깊이 읽어 보고, 두 그림의 끝을 읽는다", async () => {
+  const review = newReview();
+  const engine = new PraisingEngine(-3);
+  const phases = [];
+  await review.run(engine, settings(), () => phases.push(review.phase));
+  assert.deepEqual([...new Set(phases)], ["prepare", "download", "scan", "check", "study", null]);
+  const [other, better, worse] = engine.others;
+  assert.equal(engine.others.length, 3);
+  assert.deepEqual([other.position.board[9][15], other.position.board[9][9], other.color, other.visits], [BLACK, 0, WHITE, DEEP]);
+  assert.deepEqual([better.position.board[9][9], better.position.board[11][9], better.visits], [BLACK, WHITE, QUICK], "좋은 까닭은 그 수를 둔 뒤부터");
+  assert.deepEqual([worse.position.board[9][15], worse.position.board[9][14], worse.position.board[9][9]], [BLACK, WHITE, 0], "다른 곳에 두는 그림");
+  assert.deepEqual(review.others.get(5), { x: 15, y: 9, lead: -3, winRate: 0.5, line: [{ x: 15, y: 9 }, { x: 14, y: 9 }] });
+  assert.deepEqual([...review.owners], [[5, { better: [2], worse: [3] }]]);
+  const [good] = review.judge(DEFAULT_LIMITS).filter(({ grade }) => grade === "good");
+  assert.deepEqual([good.number, good.gain, good.checked], [5, 4, true]);
+  const scene = review.sceneOf(good);
+  assert.deepEqual([scene.before, scene.after, scene.other.lead, scene.owners.better], [positions[4], positions[5], -3, [2]]);
+  assert.ok(review.isFinished(DEFAULT_LIMITS));
+});
+
+test("깊이 읽어 보니 다른 곳도 괜찮았으면 좋은 수에서 빠진다", async () => {
+  const review = newReview();
+  const engine = new PraisingEngine(0.5);
+  await review.run(engine, settings(), () => {});
+  assert.equal(engine.others.length, 1, "참고도는 준비하지 않는다");
+  assert.deepEqual(review.judge(DEFAULT_LIMITS).filter(({ grade }) => grade), []);
+  assert.ok(review.isFinished(DEFAULT_LIMITS));
+  const again = newReview();
+  again.restore(kept(review));
+  assert.ok(again.isFinished(DEFAULT_LIMITS), "꺼내 와도 다시 읽지 않는다");
+});
+
+test("악수의 참고도를 먼저, 좋은 수의 참고도를 나중에 준비한다", () => {
+  const review = newReview();
+  const at = (x, y, lead, prior = 0.3) => ({ x, y, lead, prior, line: [{ x, y }] });
+  const reading = (lead, ...candidates) => ({ lead, winRate: 0.5, visits: DEEP, deep: true, candidates });
+  review.readings = [
+    reading(0, at(3, 3, 0), at(9, 9, -5)), reading(0, at(15, 15, 0, 0.95)), reading(0, at(15, 3, 0, 0.95)), reading(0, at(3, 15, 0, 0.95)),
+    reading(0, at(15, 9, 0)), reading(-8, at(2, 2, -8, 0.95)), reading(-8, at(9, 11, -8)),
+  ];
+  assert.deepEqual(review.toStudy(DEFAULT_LIMITS), [5, 1]);
+  assert.equal(review.sceneOf(review.judge(DEFAULT_LIMITS)[4]).other, null, "악수는 엔진의 추천과 견준다");
 });

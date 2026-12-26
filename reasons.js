@@ -1,4 +1,4 @@
-// 악수가 왜 나빴는지 찾는다. 두 참고도의 끝을 견주고, 규칙으로 확실히 알 수 있는 것을 모은다. 계산만 한다.
+// 수가 왜 좋고 나쁜지 찾는다. 두 참고도의 끝을 견주고, 규칙으로 확실히 알 수 있는 것을 모은다. 계산만 한다.
 //
 // owners는 두 참고도의 끝에서 어느 자리가 누구 땅이 될지에 대한 엔진의 생각이다.
 //   owners.better, owners.worse  361개. 왼쪽 위부터 한 줄씩. 1이면 흑 땅, -1이면 백 땅, 0이면 반반
@@ -33,43 +33,43 @@ export function zoneOf(points) {
   ][part("y")][part("x")];
 }
 
-// study   variation.js의 makeStudy
+// 앞뒤 국면(before, after)과 참고도(study. variation.js의 makeStudy)를 살펴본다. "나"는 그 수를 둔 사람이다.
 // owners  위의 설명. 없으면 null
-// 돌려주는 것
-//   taken    { better, worse }  그 참고도에서 1이 바로 따내는 돌들
-//   rescue   단수에 몰려 있어서 1로 살릴 수 있었는데, 실전에서는 바로 따먹히는 내 돌들
-//   shared   악수 다음에 상대가 둘 가장 좋은 자리가, 원래 내가 두었어야 할 자리와 같으면 true
-//   same     내가 1을 두어도 악수를 두어도 상대의 다음 수가 같은 자리면 true
+// 돌려주는 것. 저마다 좋은 쪽 그림에서 내가 두는 첫 수(악수면 1, 좋은 수면 그 수)와, 나쁜 쪽 그림에서 상대가 받는 수를 본다
+//   taken    { better, worse }  내 첫 수가 바로 따내는 돌들 | 상대가 받으면서 바로 따내는 돌들
+//   rescue   단수에 몰려 있어서 내 첫 수로 살릴 수 있는데, 나쁜 쪽에서는 바로 따먹히는 내 돌들
+//   shared   나쁜 쪽에서 상대가 받는 자리가 내가 둘 자리와 같으면 true. 서로 먼저 두고 싶은 급한 자리다
+//   same     어느 쪽이든 상대가 받는 자리가 같으면 true
 //   wasted   악수를 둔 곳이 이미 정해져 있었으면 "mine"(내 땅) | "theirs"(상대 땅) | "dead"(이미 잡힌 돌을 움직였다)
 //            그렇지 않거나 모르면 null
 //   areas    두 참고도에서 주인이 달라지는 곳들. 많이 달라지는 곳부터. findAreas의 설명. owners가 없으면 null
-export function findReasons(study, owners) {
-  const { better, worse } = study;
-  const [before] = better.positions;
-  const [after] = worse.positions;
-  const { color } = after.lastMove;
-  const [first, second] = better.moves;
-  const [answer] = worse.moves;
-  const isSame = (a, b) => Boolean(a && b && distance(a, b) === 0);
-  const taken = { better: findTaken(better), worse: findTaken(worse) };
+export function findReasons({ before, after, study, owners }) {
+  // 두 그림을 모두 그 수를 두기 전 국면에서 시작하게 맞춘다
+  const whole = (name) => {
+    const { moves, positions } = study[name];
+    return name === study.played ? { moves: [after.lastMove, ...moves], positions: [before, ...positions] } : { moves, positions };
+  };
+  const [better, worse] = [whole("better"), whole("worse")];
+  const isSame = (a, b) => Boolean(a && b && !a.pass && !b.pass && distance(a, b) === 0);
+  const taken = { better: findTaken(...better.positions), worse: findTaken(...worse.positions.slice(1)) };
   return {
     taken,
-    rescue: findRescue(better, taken.worse),
-    shared: isSame(first, answer),
-    same: isSame(second, answer),
-    wasted: owners && findWasted(study, owners),
-    areas: owners && findAreas(study, color, owners),
+    rescue: findRescue(before, better.positions[1], taken.worse),
+    shared: isSame(better.moves[0], worse.moves[1]),
+    same: isSame(better.moves[1], worse.moves[1]),
+    wasted: owners && study.kind === "bad" ? findWasted(before, after, study, owners) : null,
+    areas: owners && findAreas(before, after, study, worse.moves[1], owners),
   };
 }
 
-// 1을 두어서 바로 따내는 돌들
-function findTaken({ positions: [start, next] }) {
+// start에서 한 수를 두어 next가 되면서 따낸 돌들
+function findTaken(start, next) {
   if (!next) return [];
   return everyPoint.filter(({ x, y }) => start.board[y][x] !== EMPTY && next.board[y][x] === EMPTY);
 }
 
-// 실전에서 따먹힌 돌들(taken) 가운데, 원래 단수였는데 1을 두었으면 달아날 수 있었던 돌들
-function findRescue({ positions: [before, saved] }, taken) {
+// 나쁜 쪽에서 따먹힌 돌들(taken) 가운데, 원래 단수였는데 saved에서는 달아난 돌들
+function findRescue(before, saved, taken) {
   if (!saved) return [];
   const libertiesOf = ({ board }, { x, y }) => findGroup(board, x, y).liberties.length;
   return taken.filter((stone) => before.board[stone.y][stone.x] !== EMPTY
@@ -89,9 +89,7 @@ function findChains(board) {
   return chains;
 }
 
-function findWasted({ better, worse }, owners) {
-  const [before] = better.positions;
-  const [after] = worse.positions;
+function findWasted(before, after, { better }, owners) {
   const bad = after.lastMove;
   // 좋은 수순이 그 둘레에 두었다면 그 덕분에 정해진 것일 수 있다
   if (bad.pass || better.moves.some((move) => distance(move, bad) <= ASIDE)) return null;
@@ -105,26 +103,32 @@ function findWasted({ better, worse }, owners) {
   return here <= -SETTLED && isDead(played, owners.worse) ? "theirs" : null;
 }
 
-// 두 참고도의 끝에서 주인이 달라지는 자리들을 이어진 덩어리로 묶는다. 값은 모두 악수를 둔 쪽에서 본 것이다.
+// 두 참고도의 끝에서 주인이 달라지는 자리들을 이어진 덩어리로 묶는다. 값은 모두 내 쪽에서 본 것이다.
 //   points  자리들
 //   zone    그곳의 이름
-//   gain    더 좋은 수순에서 더 얻는 집. 음수면 실전이 오히려 나은 곳
+//   gain    좋은 쪽에서 더 얻는 집. 음수면 나쁜 쪽이 오히려 나은 곳
 //   near    { better, worse }  그 참고도에 놓은 돌과 가까운지
 //   group   그 안에서 생사가 달라지는 돌들 { color, stones, zone, better, worse }. 없으면 null
 //   land    { better, worse }  그 안의 빈자리가 누구 땅인지. 1이면 내 땅, -1이면 상대 땅
-function findAreas(study, color, owners) {
-  const [before, after] = [study.better.positions[0].board, study.worse.positions[0].board];
+// answer: 나쁜 쪽에서 상대가 받는 수
+function findAreas({ board: before }, { board: after, lastMove }, study, answer, owners) {
+  const { color } = lastMove;
   const side = color === BLACK ? 1 : -1;
   const valueIn = (map) => (points) => (points.length > 0 ? side * average(points.map((point) => map[idOf(point)])) : 0);
   const [better, worse] = [valueIn(owners.better), valueIn(owners.worse)];
   const change = (points) => better(points) - worse(points);
-  const chains = findChains(before).filter(({ stones: [{ x, y }] }) => after[y][x] !== EMPTY); // 악수로 따낸 돌은 뺀다
+  const chains = findChains(before).filter(({ stones: [{ x, y }] }) => after[y][x] !== EMPTY); // 그 수로 따낸 돌은 뺀다
   const isNear = (points, moves) => moves.some((move) => points.some((point) => distance(point, move) <= NEAR));
 
+  // 그 수 다음의 그림에서는 그 수와 가까운 곳도 그 수 때문에 바뀐 것이다.
+  // 다만 악수에서는 상대가 어떻게 벌하는지를 말하므로, 벌하는 수순과 가까운 곳만 든다
+  const placed = (name) => [...study[name].moves, ...(name === study.played && study.kind !== "bad" ? [lastMove] : [])].filter((move) => !move.pass);
+
   // 두 그림에 모두 나오는 수가 있으면, 그 둘레가 달라 보여도 그다음을 어디까지 보여 주었는지의 차이일 뿐이다.
-  // 그럴 때는 악수와, 한쪽 그림에만 나오는 1 가까이에서 달라진 곳만 다룬다
+  // 그럴 때는 그 수와, 한쪽 그림에만 나오는 첫 수들 가까이에서 달라진 곳만 다룬다
   const isIn = ({ moves }, move) => moves.some((other) => other.color === move.color && distance(other, move) === 0);
-  const starts = [study.worse.positions[0].lastMove, study.better.moves[0], study.worse.moves[0]].filter(Boolean);
+  const elsewhere = study[study.played === "better" ? "worse" : "better"];
+  const starts = [lastMove, elsewhere.moves[0], answer].filter(Boolean);
   const causes = starts.filter((move) => !isIn(study.better, move) || !isIn(study.worse, move));
   const isCaused = (points) => causes.length === starts.length || isNear(points, causes);
 
@@ -161,7 +165,7 @@ function findAreas(study, color, owners) {
       points,
       zone: zoneOf(points),
       gain,
-      near: { better: isNear(points, study.better.moves), worse: isNear(points, study.worse.moves) },
+      near: { better: isNear(points, placed("better")), worse: isNear(points, placed("worse")) },
       group: most.weight > 0
         ? { color: most.color, stones: most.stones, zone: zoneOf(most.stones), better: better(most.stones), worse: worse(most.stones) }
         : null,
